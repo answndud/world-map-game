@@ -1,0 +1,52 @@
+# 세션용 작업 문서
+SPEC.md
+TRACK.md
+PROMPT-*.md
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+
+# 비밀 값
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# 실행 중 생기는 데이터
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+/backups/
+
+# 내려받은 큰 원본 (가공 스크립트와 결과만 커밋한다)
+/data/raw/
+
+# 화면 빌드
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+
+# 서버 빌드와 측정
+/bin/
+*.test
+*.out
+*.prof
+coverage/
+
+# 브라우저 검사 결과
+test-results/
+playwright-report/
+/captures/
+
+# 편집기와 운영체제
+.DS_Store
+.idea/
+.vscode/
+*.swp
