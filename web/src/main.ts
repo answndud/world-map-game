@@ -133,9 +133,9 @@ function outlineAll(ids: number[]) {
 }
 
 function onTap(x: number, y: number, radius: number) {
-  const q = play?.question, browsing = mode === 'mine' || mode === 'home' || play?.done;
+  const q = play?.question, browsing = mode === 'mine' || play?.done;
   if (arcade.on()) return arcade.tap(x, y, radius);
-  if (busy) return;
+  if (busy || mode === 'home') return; // 첫 화면의 지구는 돌려 보기만 한다
   if (!browsing && q?.kind === 'population') return onOrderTap(x, y, radius);
   const tap = resolveTap(world, view, x, y, radius, selected);
   canvas.dataset.tap = tap.kind;
@@ -152,7 +152,7 @@ function onTap(x: number, y: number, radius: number) {
     if (browsing) {
       const name = names.get(tap.i);
       if (name) showName(name, tap.i);
-      note.textContent = name ? '' : '아직 켜지 않은 나라예요.';
+      note.textContent = name ? '' : '아직 못 맞힌 나라!';
       return;
     }
     note.textContent = everPicked ? '' : '한 번 더 누르면 확정돼요.';
@@ -563,7 +563,8 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   // 돌고 있거나 움직이는 지구를 누르면 멈추기만 한다
-  const moving = isMoving() && !arcade.on(); // 60초 게임에서는 한 번 더 누를 시간이 없다
+  // 60초 게임에서는 거의 멈춘 지구를 누르면 답으로 받는다. 빠르게 도는 동안에는 답을 겨눌 수 없으므로 멈추기만 한다
+  const moving = arcade.on() ? Math.hypot(spin.x, spin.y) > 0.2 : isMoving();
   if (!busy && !guiding()) stopFlight();
   press = { x: e.clientX, y: e.clientY, ok: pointers.size === 1 && !moving && e.button === 0 };
   if (pointers.size > 1) press.ok = false;
@@ -616,6 +617,7 @@ canvas.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 addEventListener('keydown', (e) => {
+  if (e.target instanceof HTMLInputElement) return;
   if (e.metaKey || e.ctrlKey || e.altKey || (guiding() && e.key !== 'Tab')) return;
   if ((e.target as Element).closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return;
   if (arcade.key(e.key)) return e.preventDefault();

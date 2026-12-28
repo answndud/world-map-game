@@ -57,17 +57,13 @@ func (a *Atlas) fits(c *Country, kind string) bool {
 	return kind == kindName
 }
 
-// country 는 원하는 난이도에 가까울수록 잘 뽑히게 한 나라를 고른다. prefer 가 참인 나라는 더 자주 나온다.
-func (p *picker) country(kind string, target int, skip map[int]bool, prefer func(int) bool) int {
+// country 는 원하는 난이도에 가까울수록 잘 뽑히게 한 나라를 고른다.
+func (p *picker) country(kind string, target int, skip map[int]bool) int {
 	weight := func(c *Country) int {
 		if skip[c.ID] || c.ISO3 == homeISO || !p.atlas.fits(c, kind) {
 			return 0
 		}
-		w := []int{100, 45, 12, 3, 1}[max(c.Difficulty-target, target-c.Difficulty)]
-		if prefer != nil && prefer(c.ID) {
-			w *= 6
-		}
-		return w
+		return []int{100, 45, 12, 3, 1}[max(c.Difficulty-target, target-c.Difficulty)]
 	}
 	sum := 0
 	for i := range p.atlas.Countries {
@@ -136,23 +132,11 @@ func (p *picker) daily(used map[int]bool, recent [][]int) []Question {
 	}
 	var out []Question
 	for i, kind := range dailyKinds[:4] {
-		id := p.country(kind, []int{1, 2, 3, 2}[i], skip, nil)
+		id := p.country(kind, []int{1, 2, 3, 2}[i], skip)
 		skip[id], today[id] = true, true
 		out = append(out, Question{Kind: kind, Answer: []int{id}})
 	}
 	return append(out, p.group(today, recent))
-}
-
-// endless 는 밤새 켜기의 다음 문제를 뽑는다. topic 이 있으면 그 종류만 낸다. 아직 켜지 않은 나라를 먼저 내고, 많이 켤수록 어려워진다.
-func (p *picker) endless(topic, last string, skip map[int]bool, recent [][]int, lit map[int]bool) Question {
-	kind := topic
-	for kind == "" || topic == "" && kind == last {
-		kind = []string{kindName, kindName, kindFlag, kindFlag, kindCapital, kindCapital, kindLight, kindPopulation}[p.r.IntN(8)]
-	}
-	if kind == kindPopulation {
-		return p.group(nil, recent)
-	}
-	return Question{Kind: kind, Answer: []int{p.country(kind, min(5, 1+len(lit)/30), skip, func(id int) bool { return !lit[id] })}}
 }
 
 // fixed 는 검사할 때 쓰는 문제를 읽는다: "BRA,flag:EGY,population:IND-CHN-JPN-KOR"

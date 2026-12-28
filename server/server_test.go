@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,7 +12,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -314,13 +312,15 @@ func TestTabsOpenedAtTheSameTimeShareOnePlay(t *testing.T) {
 	w := newWorld(t, false)
 	b := w.browser()
 	b.get("/api/globe")
-	b.start(Start{Kind: endless}) // 쿠키를 먼저 받는다
+	w.at("2027-01-03 12:00:00")
+	b.start(Start{}) // 어제 와서 쿠키를 받아 두었다
+	w.at("2027-01-04 12:00:00")
 	ids := make([]string, 16)
 	together(len(ids), func(i int) {
 		_, body := b.post("/api/plays", Start{Kind: daily})
 		ids[i] = parse[State](t, body).ID
 	})
-	if len(slices.Compact(ids)) != 1 || w.count(`SELECT count(*) FROM play WHERE kind = 'daily'`) != 1 {
+	if len(slices.Compact(ids)) != 1 || w.count(`SELECT count(*) FROM play WHERE date = '2027-01-04'`) != 1 {
 		t.Fatal(ids)
 	}
 }
@@ -512,92 +512,30 @@ func TestBadRequests(t *testing.T) {
 	}
 }
 
-func TestEndless(t *testing.T) {
-	w := newWorld(t, false)
-	b := w.browser()
-	s := b.start(Start{Kind: endless})
-	last, seen := "", map[string]int{}
-	for i := 1; i <= 220; i++ {
-		q := s.Question
-		if q.No != i || q.Kind == last || len(s.Results) != (i-1)%5 {
-			t.Fatalf("%d번째: %+v, 지난 결과 %d", i, q, len(s.Results))
-		}
-		last = q.Kind
-		right := w.answer(s)
-		key := q.Kind + toJSON(right)
-		if at := seen[toJSON(right)]; at > 0 && i-at <= 40 {
-			t.Fatalf("%s 가 %d문제 만에 다시 나왔다", key, i-at)
-		}
-		seen[toJSON(right)] = i
-		s = b.must(s, right).State
-	}
-	if n := w.count(`SELECT count(*) FROM question`); n > recent+batch+2 {
-		t.Fatalf("220문제를 푼 뒤 기록이 %d개 남았다. 계속 커지면 안 된다", n)
-	}
-	if again := b.start(Start{Kind: endless}); again.ID != s.ID || again.Question.No != 221 {
-		t.Fatal("이어지지 않는다")
-	}
-	_, body, _ := b.get("/api/globe")
-	if n := strings.Count(body, `"level"`); n < 150 {
-		t.Fatalf("220문제를 맞혔는데 켜진 나라가 %d곳", n)
-	}
-}
-
-// 종류를 고르면 그 종류만 나온다. 종류를 바꾸면 새 다섯 문제가 시작되고, 버린 문제에 늦게 답해도 시도를 쓰지 않는다.
-func TestTopics(t *testing.T) {
-	w := newWorld(t, false)
-	b := w.browser()
-	stale := b.start(Start{Kind: endless})
-	for _, topic := range dailyKinds {
-		s := b.start(Start{Kind: endless, Topic: topic})
-		if len(s.Results) != 0 || s.Question.No%batch != 1 {
-			t.Fatalf("%s 가 새 다섯 문제로 시작하지 않는다: %+v", topic, s)
-		}
-		var late struct{ Error string }
-		status, body := b.send(stale, w.answer(s), rand.Text())
-		if json.Unmarshal([]byte(body), &late); status != 409 || late.Error != "conflict" {
-			t.Fatalf("버린 문제의 답을 받았다: %d %s", status, body)
-		}
-		for i := range 58 {
-			if s.Question.Kind != topic || len(s.Results) != i%batch {
-				t.Fatalf("%s 의 %d번째: %+v", topic, i+1, s.Question)
-			}
-			s = b.must(s, w.answer(s)).State
-		}
-		if again := b.start(Start{Kind: endless, Topic: topic}); again.Question.No != s.Question.No || len(again.Results) != len(s.Results) {
-			t.Fatalf("%s 가 이어지지 않는다", topic)
-		}
-		stale = s
-	}
-	for _, bad := range []Start{{Kind: daily, Topic: kindFlag}, {Kind: endless, Topic: "answer"}} {
-		if _, _, err := w.game.start(t.Context(), "", bad, func() bool { return true }); !errors.Is(err, errInvalid) {
-			t.Fatalf("%+v 를 받았다: %v", bad, err)
-		}
-	}
-}
-
-// 종류를 고르는 게임이 생기기 전에 만든 DB도 기록을 잃지 않고 이어 쓴다.
+// 지금은 없는 게임의 기록과 열이 남은 옛 DB도 켠 나라를 잃지 않고 이어 쓴다.
 func TestOldDatabase(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "old.sqlite")
 	old, err := sql.Open("sqlite", file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := regexp.MustCompile(`(?m)^  topic .*\n`).ReplaceAllString(schema, "")
-	if _, err := old.Exec(before + `INSERT INTO player VALUES (1, x'00', 0); INSERT INTO play VALUES ('a', 1, 'endless', '2026-12-28', 0, NULL, 0)`); err != nil {
+	before := strings.Replace(schema, "  share TEXT UNIQUE,", "  topic TEXT NOT NULL DEFAULT '',\n  share TEXT UNIQUE,", 1)
+	if _, err := old.Exec(before + `INSERT INTO player VALUES (1, x'00', 0); INSERT INTO lit VALUES (1, 30, 100);
+		INSERT INTO play (id, player, kind, date, topic, created_at) VALUES ('a', 1, 'endless', '2026-12-28', 'flag', 0)`); err != nil {
 		t.Fatal(err)
 	}
 	old.Close()
-	for range 2 { // 다시 켜도 같다
-		db, err := openDB(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		topic := "?"
-		if err := db.QueryRow(`SELECT topic FROM play WHERE id = 'a'`).Scan(&topic); err != nil || topic != "" {
-			t.Fatal(topic, err)
-		}
-		db.Close()
+	db, err := openDB(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(`INSERT INTO play (id, player, kind, date, created_at) VALUES ('b', 1, 'daily', '2026-12-28', 0)`); err != nil {
+		t.Fatal(err)
+	}
+	var lit int
+	if err := db.QueryRow(`SELECT count(*) FROM lit`).Scan(&lit); err != nil || lit != 1 {
+		t.Fatal(lit, err)
 	}
 }
 

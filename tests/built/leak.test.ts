@@ -7,19 +7,24 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { State, Verdict } from '../../web/src/api.ts';
 
-type Country = { id: number; iso3: string; iso2: string; name: string; nameEn: string; capital: string; capitalEn: string };
+type Country = { id: number; iso3: string; iso2: string; name: string; nameEn: string; capital: string; capitalEn: string; quiz: Record<'flag' | 'capital' | 'light', boolean> };
 const countries: Country[] = JSON.parse(readFileSync('data/countries.json', 'utf8')); // 공격자도 나라 목록쯤은 안다고 본다
-const QUESTIONS = 700, PORT = 5199, URL_ = `http://127.0.0.1:${PORT}`;
-let server: ChildProcess, cookie = '';
+const ROUND = 140, ROUNDS = 5, QUESTIONS = ROUND * ROUNDS, PORT = 5199;
+let URL_ = `http://127.0.0.1:${PORT}`, cookie = '';
+const servers: ChildProcess[] = [];
 
 before(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'wm-'));
   execFileSync('go', ['build', '-o', join(dir, 'server'), './server']);
-  server = spawn(join(dir, 'server'), ['-addr', `127.0.0.1:${PORT}`, '-db', join(dir, 'leak.sqlite')], { stdio: 'inherit' });
-  for (let k = 0; k < 50; k++) { if (await fetch(`${URL_}/healthz`).then((r) => r.ok, () => false)) return; await new Promise((r) => setTimeout(r, 100)); }
-  throw new Error('서버가 켜지지 않는다');
+  // 공개 서버와 똑같이 켠 서버와, 문제를 정할 수 있는 서버. 하루에 다섯 문제뿐이라 많은 문제는 정해서 풀어 본다. 응답을 만드는 길은 같다
+  for (const [port, ...more] of [[PORT], [PORT - 1, '-test']] as const) {
+    servers.push(spawn(join(dir, 'server'), ['-addr', `127.0.0.1:${port}`, '-db', join(dir, `${port}.sqlite`), ...more], { stdio: 'inherit' }));
+    let up = false;
+    for (let k = 0; k < 50 && !up; k++) { up = await fetch(`http://127.0.0.1:${port}/healthz`).then((r) => r.ok, () => false); if (!up) await new Promise((r) => setTimeout(r, 100)); }
+    assert.ok(up, '서버가 켜지지 않는다');
+  }
 });
-after(() => { server.kill(); });
+after(() => { for (const s of servers) s.kill(); });
 
 async function call(path: string, body?: unknown) {
   const r = await fetch(URL_ + path, { headers: { cookie, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
@@ -61,13 +66,31 @@ test('화면 파일 어디에도 나라 이름 목록이나 문제 그림이 없
     assert.equal((await call(guess)).status, 404, guess);
 });
 
+test('공개 서버에서는 문제를 정할 수 없고, 오늘의 다섯 문제에 정답이 없다', async () => {
+  const state: State = (await call('/api/plays', { kind: 'daily', test: 'BRA' })).json();
+  assert.equal(state.total, 5);
+  assert.deepEqual(named(JSON.stringify(state).replace(state.question!.text!, '')), []);
+});
+
+/** 낼 수 있는 문제를 무작위로 골라 서버가 알아듣는 말로 적는다 */
+function quiz(n: number) {
+  const groups: number[][] = JSON.parse(readFileSync('data/population-groups.json', 'utf8')), any = <T>(a: T[]) => a[Math.floor(Math.random() * a.length)]!;
+  return Array.from({ length: n }, () => {
+    const kind = any(['name', 'flag', 'capital', 'light', 'population'] as const);
+    if (kind === 'population') return `population:${any(groups).map((id) => countries[id - 1]!.iso3).join('-')}`;
+    return `${kind}:${any(countries.filter((c) => c.iso3 !== 'KOR' && (kind === 'name' || c.quiz[kind]))).iso3}`;
+  }).join();
+}
+
 test(`자동 플레이어가 ${QUESTIONS}문제를 풀어도 찍은 것보다 잘 맞히지 못한다`, async () => {
-  let state: State = (await call('/api/plays', { kind: 'endless' })).json();
+  URL_ = `http://127.0.0.1:${PORT - 1}`; cookie = '';
+  let state!: State;
   const score = new Map<string, { hit: number; n: number }>(), kinds: Record<string, number> = {}, shapes = new Set<string>();
   const tally = (name: string, hit: boolean) => { const s = score.get(name) ?? score.set(name, { hit: 0, n: 0 }).get(name)!; s.n++; if (hit) s.hit++; };
   let previous = 1, attempts = 0;
 
   for (let k = 0; k < QUESTIONS; k++) {
+    if (k % ROUND === 0) state = (await call('/api/plays', { kind: 'daily', test: quiz(ROUND) })).json();
     const q = state.question!, about = JSON.stringify({ ...state, results: [] }); // 지난 문제의 정답은 단서로 치지 않는다
     kinds[q.kind] = (kinds[q.kind] ?? 0) + 1;
     const clean = q.kind === 'name' || q.kind === 'capital' ? about.replace(q.text!, '') : about;

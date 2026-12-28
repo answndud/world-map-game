@@ -137,12 +137,18 @@ body:is([data-mode=name], [data-mode=flag], [data-mode=capital], [data-mode=peop
 #arcade.told .less > * { opacity: .5; }
 
 #arcade.over { display: grid; place-content: center; padding: 16px; background: #04060a80; }
-.result { display: grid; justify-items: center; gap: 6px; width: min(92vw, 430px); max-height: 94dvh; overflow: auto; pointer-events: auto; padding: 26px 22px 24px; border: 1px solid #33435f; border-radius: 24px; background: #0a1322f0; }
+.result { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; width: min(92vw, 430px); max-height: 94dvh; overflow: auto; pointer-events: auto; padding: 26px 22px 24px; border: 1px solid #33435f; border-radius: 24px; background: #0a1322f0; }
 .result .big { font-size: clamp(48px, 9vw, 64px); }
 .rank { font-size: 22px; line-height: 1.5; color: #a9c8ff; }
-.ranks { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: r; font-size: 16px; line-height: 1.6; font-variant-numeric: tabular-nums; color: var(--dim); }
-.ranks li { counter-increment: r; }
-.ranks li::before { content: counter(r) '위 '; }
+.summary, .board { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 4px; width: 100%; }
+.ranks { width: min(100%, 290px); margin: 10px 0 0; padding: 0; list-style: none; counter-reset: r; font-size: 17px; line-height: 30px; font-variant-numeric: tabular-nums; color: var(--dim); }
+.ranks li { counter-increment: r; display: flex; gap: 12px; }
+.ranks li::before { content: counter(r) '위'; }
+.ranks .who { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ranks input { height: 30px; padding: 0; border: 0; border-bottom: 1px solid var(--good); border-radius: 0; outline: none; background: none; color: inherit; font: inherit; user-select: text; -webkit-user-select: text; }
+.ranks input::placeholder { color: inherit; opacity: .65; }
+.ranks input:focus { background: #16243d; }
+.chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 2px; }
 .ranks .me { color: var(--good); }
 .missed { margin-top: 4px; font-size: 15px; line-height: 1.55; color: var(--dim); }
 .row { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; width: 100%; margin-top: 16px; }
@@ -170,7 +176,8 @@ body:is([data-mode=name], [data-mode=flag], [data-mode=capital], [data-mode=peop
   .duel { padding-top: 60px; } #arcade .side { min-height: 200px; }
   .logo { font-size: 44px; } #arcade.home { padding-top: 16px; } .home .sub { margin-top: 4px; font-size: 15px; } .foot { margin-top: 12px; }
   .games { grid-template-columns: repeat(4, 1fr); gap: 10px; } #arcade .game { padding: 10px 6px; } #arcade .game b { font-size: 19px; } #arcade .game span { font-size: 13px; }
-  .result { padding: 14px 18px; gap: 4px; } .result .big { font-size: 42px; }
+  .result { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; width: min(100vw - 200px, 640px); /* 오른쪽 아래 소리 단추 자리를 비운다 */ padding: 14px 18px; gap: 4px 20px; } .result .big { font-size: 42px; }
+  .row, .summary:has(+ .row) { grid-column: 1 / -1; } .row { margin-top: 6px; } .ranks { margin-top: 0; line-height: 27px; } .missed { font-size: 14px; line-height: 1.4; }
   [data-kind=light] #picture { height: 38vh; }
 }
 
@@ -179,4 +186,14 @@ body:is([data-mode=name], [data-mode=flag], [data-mode=capital], [data-mode=peop
   #arcade, #arcade * { animation-duration: .01s !important; } #arcade .points { animation-duration: .95s !important; }
   #name.show { animation: fade 2.9s linear both; }
   @keyframes fade { 0% { opacity: 0; } 15%, 80% { opacity: 1; } 100% { opacity: 0; } }
+}
+/* 작은 휴대폰: 결과 상자가 소리 단추를 덮지 않게 줄인다 */
+@media (orientation: portrait) and (max-height: 640px) {
+  #arcade.over { padding: 10px 16px 62px; }
+  .result { max-height: calc(100dvh - 72px); padding: 14px 18px; gap: 2px; } .result .big { font-size: 42px; }
+  .ranks { margin-top: 4px; line-height: 27px; } .row { margin-top: 6px; } .missed { font-size: 14px; line-height: 1.4; }
+}
+@media (orientation: portrait) and (max-height: 640px), (orientation: landscape) and (max-height: 480px) {
+  .chips { flex-wrap: nowrap; justify-content: safe center; max-width: 100%; overflow-x: auto; scrollbar-width: none; } #arcade .chips .quiet { flex: none; padding: 0 9px; }
+  .missed { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

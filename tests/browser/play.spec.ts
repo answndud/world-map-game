@@ -344,16 +344,103 @@ test('60초 인구 대결: 더 많은 쪽을 고르면 점수가 오르고, 틀�
   await page.getByRole('button', { name: '인구 대결' }).click();
   await ready(page);
   const people = JSON.parse(readFileSync('data/countries.json', 'utf8')) as { name: string; population: number }[];
-  for (const [n, right] of [true, true, false].entries()) {
-    const { answer, left } = await peek(page), names = await page.locator('.side > b').allTextContents();
+  // 정답은 0.6초만 보인다. 느린 기기에서도 놓치지 않게 누른 바로 그때의 화면을 읽는다
+  const choose = (k: number) => page.locator('.side').nth(k).evaluate((el) => {
+    (el as HTMLElement).click();
+    const said = [...document.querySelectorAll('.points')].at(-1)!.textContent;
+    return { said, score: document.querySelector('.score')!.textContent, counts: [...document.querySelectorAll('.side .count')].map((c) => c.textContent) };
+  });
+  // 연속으로 틀리면 3초, 6초, 9초로 커지고, 맞히면 다시 3초부터다
+  for (const [right, said, score] of [[true, '+100', '100'], [true, '+100', '200'], [false, '−3초', '200'], [false, '−6초', '200'], [false, '−9초', '200'], [false, '−9초', '200'], [true, '+100', '300'], [false, '−3초', '300']] as const) {
+    await ready(page);
+    await hurry(page, 60_000);
+    const { answer } = await peek(page), names = await page.locator('.side > b').allTextContents();
     const [a, b] = names.map((name) => people.find((c) => c.name === name)!.population);
     expect(answer).toBe(a! > b! ? 0 : 1); // 자료로 다시 따져도 같은 답이다
-    await page.locator('.side').nth(right ? answer : 1 - answer).click();
-    await expect(page.locator('.side .count').first()).toContainText('명');
-    await expect(page.locator('.score')).toHaveText(String(right ? (n + 1) * 100 : 200));
-    if (!right) expect((await peek(page)).left).toBeLessThanOrEqual(left - 3000);
-    await ready(page);
+    const seen = await choose(right ? answer : 1 - answer);
+    expect(seen).toMatchObject({ said, score });
+    expect(seen.counts.every((c) => c!.endsWith('명'))).toBe(true);
   }
+});
+
+test('순위에 이름을 적고, 다음 판에서는 눌러서 고른다. 이름이 없던 옛 기록도 이어진다', async ({ page }) => {
+  await home(page);
+  await page.evaluate(() => localStorage.setItem('best:people', '[900,300]'));
+  const round = async (hits: number) => {
+    for (let n = 0; n < hits; n++) { await ready(page); await page.locator('.side').nth((await peek(page)).answer).click(); }
+    await hurry(page, 50);
+    await expect(page.locator('.result')).toBeVisible();
+  };
+  await page.getByRole('button', { name: '인구 대결' }).click();
+  await round(3); // 100 + 100 + 200
+  await expect(page.locator('.ranks li')).toHaveText(['이름 없음900점', '400점', '이름 없음300점']);
+  await page.getByLabel('순위에 적을 이름').fill('민수');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: '다시 하기' }).click();
+  await round(2);
+  await page.locator('.chips').getByRole('button', { name: '민수' }).click();
+  await page.getByRole('button', { name: '다시 하기' }).click();
+  await round(1);
+  await expect(page.locator('.ranks li')).toHaveText(['이름 없음900점', '민수400점', '이름 없음300점', '민수200점', '100점']);
+  const { height } = page.viewportSize()!, again = (await page.getByRole('button', { name: '다시 하기' }).boundingBox())!;
+  expect(again.y + again.height).toBeLessThanOrEqual(height);
+});
+
+for (const [width, height] of [[740, 360], [320, 568]] as const) test(`${width}x${height} 휴대폰에서도 결과가 잘리거나 소리 단추와 겹치지 않는다`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await home(page);
+  await page.evaluate(() => { localStorage.setItem('best:name', '[5200,4100,3000,2200]'); localStorage.setItem('names', '["민수","영희","철수","지훈","서연"]'); });
+  await page.getByRole('button', { name: '나라 찾기' }).click();
+  await ready(page);
+  await touch(page, (await peek(page)).answer);
+  for (let n = 0; n < 6; n++) { await ready(page); await hurry(page, 60_000); await page.getByRole('button', { name: '패스' }).click(); }
+  await hurry(page, 50);
+  await expect(page.locator('.missed')).toBeVisible();
+  const fit = await page.locator('.result').evaluate((el) => {
+    const box = el.getBoundingClientRect(), sound = document.querySelector('#sound')!.getBoundingClientRect();
+    return { down: el.scrollHeight - el.clientHeight, side: el.scrollWidth - el.clientWidth, apart: box.right <= sound.left || box.bottom <= sound.top };
+  });
+  expect(fit).toEqual({ down: 0, side: 0, apart: true });
+});
+
+test('빠르게 도는 지구를 누르면 멈추기만 하고, 첫 화면의 지구를 눌러도 엉뚱한 말을 하지 않는다', async ({ page }) => {
+  await page.goto('/?coarse=0.2');
+  await page.waitForSelector('canvas.ready');
+  await touch(page, by('IND').id);
+  await expect(page.locator('#note')).toHaveText('');
+  await page.getByRole('button', { name: '나라 찾기' }).click();
+  await ready(page);
+  const flick = (steps: number) => page.evaluate(([russia, steps]) => {
+    window.wm.look(95, 62, window.wm.home());
+    const [x, y] = window.wm.at(russia!)!, canvas = document.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    const send = (type: string, dx = 0) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x + dx, clientY: y, bubbles: true }));
+    const wait = (ms: number) => { const end = performance.now() + ms; while (performance.now() < end); };
+    delete canvas.dataset.tap;
+    send('pointerdown');
+    for (let n = 1; n <= steps!; n++) { wait(8); send('pointermove', -20 * n); }
+    send('pointerup', -20 * steps!);
+    send('pointerdown'); send('pointerup');
+    return canvas.dataset.tap;
+  }, [by('RUS').id, steps]);
+  expect(await flick(4)).toBeUndefined();
+  expect(await flick(0)).toBeTruthy(); // 멈춘 지구를 누르면 답으로 받는다
+});
+
+test('다른 앱에 다녀오면 시간은 그대로이고 새 문제가 나온다', async ({ page }) => {
+  await home(page);
+  await page.getByRole('button', { name: '나라 찾기' }).click();
+  await ready(page);
+  const hide = (hidden: boolean) => page.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, hidden);
+  await hide(true);
+  await page.waitForTimeout(200);
+  const before = await peek(page);
+  await page.waitForTimeout(1500);
+  expect(before.left - (await peek(page)).left).toBeLessThan(100);
+  await hide(false);
+  const after = await peek(page);
+  expect(after.answer).not.toBe(before.answer);
+  await expect.poll(async () => (await peek(page)).left).toBeLessThan(before.left - 300);
 });
 
 test('정답을 크게 보여 준 뒤 물러나는 동안 눌러도 확대된 채 멈추지 않는다', async ({ page }) => {

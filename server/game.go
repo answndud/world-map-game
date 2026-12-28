@@ -15,10 +15,7 @@ import (
 
 const (
 	daily     = "daily"
-	endless   = "endless"
-	batch     = 5  // 화면의 점 다섯 개. 밤새 켜기도 다섯 문제씩 센다
 	quietDays = 30 // 이 기간에 나온 정답은 다시 내지 않는다
-	recent    = 40 // 밤새 켜기에서 이만큼은 같은 정답을 다시 내지 않는다
 )
 
 var levels = [3]int{100, 65, 35} // 1, 2, 3번째 시도에 맞혔을 때의 밝기
@@ -117,9 +114,9 @@ func (g *Game) player(tx *sql.Tx, token string) (id int64, err error) {
 }
 
 type play struct {
-	id, kind, topic, date, share string
-	player                       int64
-	done                         bool
+	id, kind, date, share string
+	player                int64
+	done                  bool
 }
 
 // open 은 이 참가자의 판만 찾는다.
@@ -129,7 +126,7 @@ func (g *Game) open(tx *sql.Tx, token, id string) (*play, error) {
 		return nil, err
 	}
 	p := &play{id: id, player: player}
-	err = tx.QueryRow(`SELECT kind, topic, date, done, coalesce(share, '') FROM play WHERE id = ? AND player = ?`, id, player).Scan(&p.kind, &p.topic, &p.date, &p.done, &p.share)
+	err = tx.QueryRow(`SELECT kind, date, done, coalesce(share, '') FROM play WHERE id = ? AND player = ?`, id, player).Scan(&p.kind, &p.date, &p.done, &p.share)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = errNoPlay
 	}
@@ -137,18 +134,17 @@ func (g *Game) open(tx *sql.Tx, token, id string) (*play, error) {
 }
 
 // alive 는 판을 아직 풀 수 있는지 본다. 오늘의 지구는 시작한 다음 날이 끝날 때까지다.
-func (g *Game) alive(p *play) bool { return p.kind == endless || dateOf(g.now()) <= addDays(p.date, 1) }
+func (g *Game) alive(p *play) bool { return dateOf(g.now()) <= addDays(p.date, 1) }
 
 type Start struct {
 	Kind   string `json:"kind"`
-	Topic  string `json:"topic"`  // 밤새 켜기에서 한 종류만 풀 때. 비우면 모두 섞는다
 	Resume string `json:"resume"` // 이 탭에서 풀던 판. 자정이 지나도 이어서 준다
 	Test   string `json:"test"`   // 검사할 때만 쓰는 문제 목록
 }
 
 // start 는 오늘 판을 만들거나 이어서 준다. 처음 온 사람이면 welcome 에 묻고 새 쿠키 값을 돌려준다.
 func (g *Game) start(ctx context.Context, token string, req Start, welcome func() bool) (state *State, fresh string, err error) {
-	if req.Kind != daily && req.Kind != endless || req.Topic != "" && (req.Kind == daily || !slices.Contains(dailyKinds, req.Topic)) {
+	if req.Kind != daily {
 		return nil, "", errInvalid
 	}
 	err = write(ctx, g.db, func(tx *sql.Tx) error {
@@ -164,7 +160,7 @@ func (g *Game) start(ctx context.Context, token string, req Start, welcome func(
 		if err != nil {
 			return err
 		}
-		if req.Kind == daily && req.Resume != "" { // 밤새 켜기는 한 사람에 한 판뿐이라 찾을 것이 없다
+		if req.Resume != "" {
 			p, err := g.open(tx, token, req.Resume)
 			if err != nil && !errors.Is(err, errNoPlay) {
 				return err
@@ -174,21 +170,15 @@ func (g *Game) start(ctx context.Context, token string, req Start, welcome func(
 				return err
 			}
 		}
-		p := &play{kind: req.Kind, topic: req.Topic, player: player, date: dateOf(g.now())}
+		p := &play{kind: req.Kind, player: player, date: dateOf(g.now())}
 		if req.Test != "" {
 			if _, err := tx.Exec(`DELETE FROM play WHERE player = ? AND kind = ?`, player, p.kind); err != nil {
 				return err
 			}
 		}
-		find := `SELECT id, topic, date, done, coalesce(share, '') FROM play WHERE player = ? AND kind = 'daily' AND date = ?`
-		if p.kind == endless {
-			find = `SELECT id, topic, date, done, coalesce(share, '') FROM play WHERE player = ? AND kind = 'endless' AND ? <> ''`
-		}
-		err = tx.QueryRow(find, player, p.date).Scan(&p.id, &p.topic, &p.date, &p.done, &p.share)
+		err = tx.QueryRow(`SELECT id, date, done, coalesce(share, '') FROM play WHERE player = ? AND kind = 'daily' AND date = ?`, player, p.date).Scan(&p.id, &p.date, &p.done, &p.share)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = g.create(tx, p, req.Test)
-		} else if err == nil && p.topic != req.Topic {
-			err = g.change(tx, p, req.Topic)
 		}
 		if err != nil {
 			return err
@@ -201,11 +191,8 @@ func (g *Game) start(ctx context.Context, token string, req Start, welcome func(
 
 func (g *Game) create(tx *sql.Tx, p *play, test string) error {
 	p.id = newID()
-	if _, err := tx.Exec(`INSERT INTO play (id, player, kind, topic, date, created_at) VALUES (?, ?, ?, ?, ?, ?)`, p.id, p.player, p.kind, p.topic, p.date, g.now().Unix()); err != nil {
+	if _, err := tx.Exec(`INSERT INTO play (id, player, kind, date, created_at) VALUES (?, ?, ?, ?, ?)`, p.id, p.player, p.kind, p.date, g.now().Unix()); err != nil {
 		return err
-	}
-	if p.kind == endless {
-		return g.nextEndless(tx, p, 1)
 	}
 	var list []Question
 	var err error
@@ -225,23 +212,6 @@ func (g *Game) create(tx *sql.Tx, p *play, test string) error {
 		}
 	}
 	return nil
-}
-
-// change 는 밤새 켜기에서 푸는 종류를 바꾼다. 풀던 문제를 버리고 새 다섯 문제를 시작한다.
-// 문제 번호를 건너뛰므로, 다른 탭이 버린 문제에 늦게 답해도 새 문제의 시도를 쓰지 않는다.
-func (g *Game) change(tx *sql.Tx, p *play, topic string) error {
-	_, no, _, err := current(tx, p.id)
-	if err != nil {
-		return err
-	}
-	p.topic = topic
-	if _, err := tx.Exec(`UPDATE play SET topic = ? WHERE id = ?`, topic, p.id); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM question WHERE play = ? AND no = ?`, p.id, no); err != nil {
-		return err
-	}
-	return g.nextEndless(tx, p, (no-1)/batch*batch+batch+1)
 }
 
 func addQuestion(tx *sql.Tx, play string, no int, q Question) error {
@@ -289,40 +259,6 @@ func (g *Game) today(tx *sql.Tx, date string) (list []Question, err error) {
 	return list, nil
 }
 
-func (g *Game) nextEndless(tx *sql.Tx, p *play, no int) error {
-	last, skip, groups, lit := "", map[int]bool{}, [][]int{}, map[int]bool{}
-	err := each(tx, func(r *sql.Rows) error {
-		var kind, answer string
-		if err := r.Scan(&kind, &answer); err != nil {
-			return err
-		}
-		last = kind
-		if kind == kindPopulation {
-			groups = append(groups, ints(answer))
-		} else {
-			skip[ints(answer)[0]] = true
-		}
-		return nil
-	}, `SELECT kind, answer FROM question WHERE play = ? AND no >= ? ORDER BY no`, p.id, no-recent)
-	if err != nil {
-		return err
-	}
-	err = each(tx, func(r *sql.Rows) error {
-		var id int
-		err := r.Scan(&id)
-		lit[id] = true
-		return err
-	}, `SELECT country FROM lit WHERE player = ?`, p.player)
-	if err != nil {
-		return err
-	}
-	// 더 볼 일이 없는 문제는 지운다. 끝없이 풀어도 한 사람의 기록이 끝없이 커지지 않는다. 켠 나라는 lit 에 남는다.
-	if _, err := tx.Exec(`DELETE FROM question WHERE play = ? AND no < ?`, p.id, no-recent-batch); err != nil {
-		return err
-	}
-	return addQuestion(tx, p.id, no, newPicker(g.atlas).endless(p.topic, last, skip, groups, lit))
-}
-
 // current 는 지금 푸는 문제와 지금까지 쓴 시도 수를 찾는다. 다 풀었으면 no 가 0이다.
 func current(tx *sql.Tx, playID string) (q Question, no, tries int, err error) {
 	var answer, choices string
@@ -350,15 +286,12 @@ func (g *Game) named(kind string, ids []int) []Named {
 }
 
 func (g *Game) state(tx *sql.Tx, p *play) (*State, error) {
-	s := &State{ID: p.id, Kind: p.kind, Date: p.date, Today: p.date == dateOf(g.now()), Total: batch, Done: p.done, Share: p.share, Results: []Result{}}
+	s := &State{ID: p.id, Kind: p.kind, Date: p.date, Today: p.date == dateOf(g.now()), Done: p.done, Share: p.share, Results: []Result{}}
 	q, no, tries, err := current(tx, p.id)
 	if err != nil {
 		return nil, err
 	}
-	from := 1
-	if p.kind == endless {
-		from = (no-1)/batch*batch + 1
-	} else if err := tx.QueryRow(`SELECT count(*) FROM question WHERE play = ?`, p.id).Scan(&s.Total); err != nil {
+	if err := tx.QueryRow(`SELECT count(*) FROM question WHERE play = ?`, p.id).Scan(&s.Total); err != nil {
 		return nil, err
 	}
 	err = each(tx, func(r *sql.Rows) error {
@@ -370,7 +303,7 @@ func (g *Game) state(tx *sql.Tx, p *play) (*State, error) {
 		res.Countries = g.named(kind, ints(answer))
 		s.Results = append(s.Results, res)
 		return nil
-	}, `SELECT no, kind, answer, level FROM question WHERE play = ? AND no >= ? AND level IS NOT NULL ORDER BY no`, p.id, from)
+	}, `SELECT no, kind, answer, level FROM question WHERE play = ? AND level IS NOT NULL ORDER BY no`, p.id)
 	if err != nil || no == 0 {
 		return s, err
 	}
@@ -508,9 +441,6 @@ func (g *Game) finishQuestion(tx *sql.Tx, p *play, no int, v Verdict) error {
 				return err
 			}
 		}
-	}
-	if p.kind == endless {
-		return g.nextEndless(tx, p, no+1)
 	}
 	_, next, _, err := current(tx, p.id)
 	if err != nil || next > 0 {

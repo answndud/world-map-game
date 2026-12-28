@@ -25,10 +25,10 @@ export const GAMES: Record<Game, { title: string; how: string; note: string }> =
   capital: { title: '수도 찾기', how: '수도 보고 콕!', note: '이 도시가 수도인 나라는?' },
   people: { title: '인구 대결', how: '더 많은 쪽 콕!', note: '둘 중 더 많은 쪽을 콕!' },
 };
-// 맞힌 개수가 이만큼이면 이 등급
+// 점수가 이만큼이면 이 등급. 인구 대결은 아무거나 막 누르면 1,000점쯤 나온다
 const RANKS: Record<'find' | 'people', [number, string][]> = {
-  find: [[20, '인간 GPS'], [13, '걸어 다니는 지도'], [8, '여행 좀 다닌 사람'], [4, '지도 거꾸로 든 사람'], [0, '길 잃은 관광객']],
-  people: [[35, '통계청에서 전화 옴'], [25, '인구 감별사'], [16, '감이 좋은 편'], [8, '반반 찍기 장인'], [0, '동전 던지기가 나았을 듯']],
+  find: [[5000, '인간 GPS'], [2500, '걸어 다니는 지도'], [1200, '여행 좀 다닌 사람'], [400, '지도 거꾸로 든 사람'], [0, '길 잃은 관광객']],
+  people: [[7000, '통계청에서 전화 옴'], [4000, '인구 감별사'], [2500, '감이 좋은 편'], [1500, '반반 찍기 장인'], [0, '동전 던지기가 나았을 듯']],
 };
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -53,7 +53,12 @@ export function people(n: number) {
   return `${eok ? `${eok}억 ` : ''}${rest ? `${points(rest)}만 ` : ''}명`.replace(' 명', '명');
 }
 
-const best = (g: Game): number[] => { try { return JSON.parse(localStorage.getItem(`best:${g}`) ?? '[]'); } catch { return []; } };
+type Entry = { s: number; n: string }; // 점수와 이름
+/** 이 기기의 순위. 이름이 없던 때의 기록은 숫자만 있다 */
+function best(g: Game): Entry[] {
+  try { return (JSON.parse(localStorage.getItem(`best:${g}`) ?? '[]') as (number | Entry)[]).map((r) => (typeof r === 'number' ? { s: r, n: '' } : r)); } catch { return []; }
+}
+const recentNames = (): string[] => { try { return JSON.parse(localStorage.getItem('names') ?? '[]'); } catch { return []; } };
 
 let deck: Promise<Card[]> | null = null;
 /** 문제 재료와 국기 그림을 미리 받는다. 실패하면 다음에 다시 받는다 */
@@ -69,7 +74,7 @@ export function createArcade(stage: Stage) {
   const root = el('arcade'), ask = el('ask'), note = el('note');
   let run = 0; // 게임을 나가거나 다시 시작하면 바뀐다. 앞 판의 연출이 이어지지 않게 한다
   let game: Game = 'name', cards: Card[] = [], byId = new Map<number, Card>();
-  let playing = false, locked = false, left = 0, score = 0, combo = 0, top = 0, hits = 0, asked = 0, misses = 0;
+  let playing = false, locked = false, left = 0, score = 0, combo = 0, top = 0, hits = 0, asked = 0, misses = 0, bad = 0, away = false; // bad: 연속으로 틀린 수, away: 화면이 가려져 있다
   let used = new Set<number>(), found: number[] = [], missed: Card[] = [], now: Card | null = null, pair: [Card, Card] | null = null;
   let hud: { time: HTMLElement; bar: HTMLElement; score: HTMLElement; combo: HTMLElement } | null = null;
 
@@ -78,8 +83,8 @@ export function createArcade(stage: Stage) {
     document.title = '60초 지구';
     const title = make('h2', 'logo', '60초 지구'), menu = make('div', 'games'), foot = make('p', 'foot');
     for (const [g, { title: name, how }] of Object.entries(GAMES) as [Game, typeof GAMES[Game]][]) {
-      const b = make('button', `game ${g}`), record = best(g)[0];
-      b.append(make('b', '', name), make('span', '', how), make('small', '', record ? `최고 ${points(record)}점` : '아직 기록 없음'));
+      const b = make('button', `game ${g}`), top = best(g)[0];
+      b.append(make('b', '', name), make('span', '', how), make('small', '', top ? `최고 ${points(top.s)}점${top.n ? ` ${top.n}` : ''}` : '아직 기록 없음'));
       b.addEventListener('click', () => stage.go(g));
       menu.append(b);
     }
@@ -127,13 +132,13 @@ export function createArcade(stage: Stage) {
     }
     sound('go');
     pulse(true);
-    left = LONG; score = combo = top = hits = asked = 0; used = new Set(); found = []; missed = [];
+    left = LONG; score = combo = top = hits = asked = bad = 0; away = document.hidden; used = new Set(); found = []; missed = [];
     const bar = make('div', 'bar'), fill = make('i', ''), time = make('span', 'time', '60'), points_ = make('b', 'score', '0'), streak = make('b', 'combo');
     const quit = make('button', 'quiet quit', '그만'), pass = make('button', 'quiet pass', '패스 −3초');
     bar.append(fill);
     hud = { time, bar: fill, score: points_, combo: streak };
     quit.addEventListener('click', () => stage.go('home'));
-    pass.addEventListener('click', () => { if (!playing || locked) return; lose(); void reveal(''); });
+    pass.addEventListener('click', () => { if (!playing || locked) return; lose(LOSS); void reveal(''); });
     root.className = `play ${g}`;
     root.replaceChildren(bar, time, points_, streak, make('div', 'duel'), quit, ...(g === 'people' ? [] : [pass]));
     playing = true; locked = false;
@@ -141,7 +146,9 @@ export function createArcade(stage: Stage) {
     let before = performance.now(), shown = 60;
     const tick = (t: number) => {
       if (mine !== run || !playing) return;
-      if (!locked) left -= Math.max(0, t - before);
+      // 정답을 보여 주는 동안에도 시계는 간다. 화면이 가려진 동안만 멈춘다
+      if (away) { away = document.hidden; before = t; }
+      left -= Math.max(0, t - before);
       before = t;
       const s = Math.max(0, Math.ceil(left / 1000));
       fill.style.transform = `scaleX(${Math.max(0, left / LONG)})`;
@@ -201,7 +208,7 @@ export function createArcade(stage: Stage) {
     root.append(p);
   }
   function win(name: string, x?: number, y?: number) {
-    hits++; combo++; top = Math.max(top, combo);
+    hits++; combo++; bad = 0; top = Math.max(top, combo);
     const times = Math.min(5, 1 + Math.floor(combo / 3)), got = 100 * times;
     score += got;
     hud!.score.textContent = points(score);
@@ -210,22 +217,22 @@ export function createArcade(stage: Stage) {
     pop(`+${got}${name ? ` ${name}` : ''}`, 'good', x, y);
     sound('hit', combo);
   }
-  function lose(x?: number, y?: number) {
-    combo = 0; left -= LOSS;
+  function lose(ms: number, x?: number, y?: number) {
+    combo = 0; left -= ms;
     hud!.combo.textContent = '';
-    pop('−3초', 'bad', x, y);
+    pop(`−${ms / 1000}초`, 'bad', x, y);
     sound('miss');
     root.classList.remove('shake'); void root.offsetWidth; root.classList.add('shake');
   }
 
-  /** 정답을 보여 주고 넘어간다. 그동안 시계는 멈춘다 */
+  /** 정답을 보여 주고 넘어간다 */
   async function reveal(why: string) {
     const mine = run, c = now!;
     locked = true;
     missed.push(c);
     note.textContent = `${why}정답은 여기, ${c.name}!`;
     stage.look(c.id, true); stage.outline([c.id]);
-    await wait(1500);
+    await wait(1200);
     if (mine === run && playing) next();
   }
 
@@ -241,7 +248,7 @@ export function createArcade(stage: Stage) {
       win(game === 'name' ? '' : now.name, x, y);
       return next();
     }
-    lose(x, y);
+    lose(LOSS, x, y);
     const wrong = `땡! 거긴 ${byId.get(t.i)!.name}. `;
     if (++misses > 1) return void reveal(wrong);
     note.textContent = `${wrong}한 번 더!`;
@@ -256,11 +263,17 @@ export function createArcade(stage: Stage) {
       s.querySelector('.count')!.textContent = people(pair![k]!.population);
       s.classList.add(pair![k] === more ? 'more' : 'less');
     });
-    if (right) { win(''); found.push(more.id); stage.light(more.id); } else { lose(); missed.push(more); }
+    if (right) { win(''); found.push(more.id); stage.light(more.id); } else { lose(LOSS * Math.min(3, ++bad)); missed.push(more); } // 막 누르는 것이 통하지 않게 연속으로 틀리면 더 깎는다
     stage.look(more.id, false);
-    await wait(right ? 750 : 1300);
+    await wait(right ? 600 : 1200);
     if (mine === run && playing) next();
   }
+  // 다른 앱에 다녀오면 새 문제를 낸다. 시간은 멈춰 주지만 답을 찾아봐도 소용없다
+  document.addEventListener('visibilitychange', () => {
+    if (!playing) return;
+    if (document.hidden) away = true; else if (!locked) next();
+  });
+
   /** 화살표로도 고른다. 썼으면 true */
   function key(k: string) {
     if (!playing || game !== 'people' || (k !== 'ArrowLeft' && k !== 'ArrowRight')) return false;
@@ -268,31 +281,56 @@ export function createArcade(stage: Stage) {
     return true;
   }
 
+  /** 순위에 바로 이름을 적는다. 돌아가며 할 때 빠르도록 전에 쓴 이름은 눌러서 고른다 */
+  function nameBox(me: Entry, save: () => void, side: HTMLElement) {
+    const input = make('input', 'who') as HTMLInputElement, before = recentNames(), chips = make('p', 'chips');
+    Object.assign(input, { type: 'text', maxLength: 8, placeholder: '이름 적기', autocomplete: 'off', enterKeyHint: 'done' });
+    input.setAttribute('aria-label', '순위에 적을 이름');
+    const keep = () => { me.n = input.value.trim(); save(); };
+    input.addEventListener('input', keep);
+    input.addEventListener('change', () => { if (me.n) localStorage.setItem('names', JSON.stringify([me.n, ...recentNames().filter((n) => n !== me.n)].slice(0, 5))); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) input.blur(); });
+    for (const n of before) {
+      const b = make('button', 'quiet', n);
+      b.addEventListener('click', () => { input.value = n; keep(); input.dispatchEvent(new Event('change')); });
+      chips.append(b);
+    }
+    if (before.length) side.append(chips);
+    return input;
+  }
+
   function finish() {
     playing = false; now = pair = null;
     pulse(false);
-    const old = best(game), list = [...old, score].sort((a, b) => b - a).slice(0, 5), record = score > 0 && score > (old[0] ?? 0);
-    if (score) localStorage.setItem(`best:${game}`, JSON.stringify(list));
+    const me: Entry = { s: score, n: '' }, old = best(game), list = [...old, me].filter((r) => r.s).sort((a, b) => b.s - a.s).slice(0, 5), record = score > (old[0]?.s ?? 0);
+    const kept = game, save = () => localStorage.setItem(`best:${kept}`, JSON.stringify(list));
+    save();
     sound(record ? 'record' : 'end');
     ask.textContent = note.textContent = '';
     stage.outline([]);
-    const rank = RANKS[game === 'people' ? 'people' : 'find'].find(([n]) => hits >= n)![1];
+    const rank = RANKS[game === 'people' ? 'people' : 'find'].find(([n]) => score >= n)![1];
     const box = make('div', 'result'), again = make('button', `game again ${game}`, '다시 하기'), other = make('button', 'game other', '다른 게임'), row = make('div', 'row');
     again.addEventListener('click', () => void start(game));
     other.addEventListener('click', () => stage.go('home'));
     row.append(again, other);
-    const table = make('ol', 'ranks'), at = score ? list.indexOf(score) : -1;
-    list.forEach((s, k) => { if (s) table.append(make('li', k === at ? 'me' : '', `${points(s)}점`)); });
-    box.append(make('p', 'sub', record && old.length ? '신기록!' : `${GAMES[game].title} 끝!`), make('strong', 'big', `${points(score)}점`), make('p', 'rank', rank),
-      make('p', 'sub', `${hits}개 정답, 최고 ${top}연속`), ...(table.children.length > 1 ? [table] : []),
-      ...(game !== 'people' && missed.length ? [make('p', 'missed', `놓친 나라: ${missed.slice(0, 6).map((c) => c.name).join(', ')}`)] : []), row);
+    const summary = make('div', 'summary'), side = make('div', 'board'), table = make('ol', 'ranks');
+    summary.append(make('p', 'sub', record && old.length ? '신기록!' : `${GAMES[game].title} 끝!`), make('strong', 'big', `${points(score)}점`), make('p', 'rank', rank),
+      make('p', 'sub', `${hits}개 정답, 최고 ${top}연속`));
+    for (const r of list) {
+      const li = make('li', r === me ? 'me' : '');
+      li.append(r === me ? nameBox(me, save, side) : make('span', 'who', r.n || '이름 없음'), make('span', '', `${points(r.s)}점`));
+      table.append(li);
+    }
+    if (list.length) side.prepend(table);
+    if (game !== 'people' && missed.length) side.append(make('p', 'missed', `놓친 나라: ${missed.slice(0, 6).map((c) => c.name).join(', ')}`));
+    box.append(summary, ...(side.children.length ? [side] : []), row);
     root.className = 'over';
     root.replaceChildren(box);
     stage.around(found);
     // 마지막에 누르던 손이 실수로 다시 시작하지 않게 잠깐 뒤에 켠다
     const mine = run;
     row.inert = true;
-    setTimeout(() => { if (mine === run) { row.inert = false; again.focus({ preventScroll: true }); } }, 700);
+    setTimeout(() => { if (mine === run) { row.inert = false; if (!root.contains(document.activeElement)) again.focus({ preventScroll: true }); } }, 700);
   }
 
   return {

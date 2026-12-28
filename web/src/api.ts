@@ -1,5 +1,5 @@
 // 서버와 주고받는 값과 요청. 정답은 문제가 끝난 뒤에야 온다.
-export type Kind = 'daily' | 'endless';
+export type Kind = 'daily';
 export type Named = { id: number; name: string; population?: number };
 /** 정답을 그대로 드러내지 않도록 서버가 뭉갠 거리와 방향 */
 export type Hint = { direction: string; km: number };
@@ -47,7 +47,7 @@ const memory = (kind: Kind) => `play:${kind}:${TEST}`; // 자정이 지난 뒤 �
 
 export async function begin(kind: Kind): Promise<State> {
   const resume = sessionStorage.getItem(memory(kind)) ?? '';
-  const ask = () => request<State>('/api/plays', { kind, resume, test: kind === 'daily' ? TEST : '' });
+  const ask = () => request<State>('/api/plays', { kind, resume, test: TEST });
   // 처음 온 사람이 탭 두 개를 함께 열면 쿠키를 받기 전이라 서로 다른 참가자가 된다. 탭끼리 차례를 지킨다.
   const state = await (navigator.locks ? navigator.locks.request('begin', ask) : ask());
   sessionStorage.setItem(memory(kind), state.id);
