@@ -410,7 +410,7 @@ func TestPlayToTheEnd(t *testing.T) {
 
 	// 공유 결과에는 나라가 없다
 	code, page, _ := w.browser().get("/s/" + s.Share)
-	if code != 200 || !strings.Contains(page, "네 문제를 맞혀") || !strings.Contains(page, "🌕🌓🌒🌑🌕") || !strings.Contains(page, w.url+"/s/"+s.Share+".jpg") {
+	if code != 200 || !strings.Contains(page, "5문제 중 4문제 정답!") || !strings.Contains(page, "🌕🌓🌒🌑🌕") || !strings.Contains(page, w.url+"/s/"+s.Share+".jpg") {
 		t.Fatalf("%d %s", code, page)
 	}
 	for _, name := range names {

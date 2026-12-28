@@ -8,8 +8,7 @@
   "scripts": {
     "dev": "node tools/dev.mjs",
     "build": "vite build --logLevel warn && node tools/compress.mjs",
-    "font": "node tools/build-font.mjs",
-    "data": "tools/fetch-raw.sh && node tools/build-data.mjs && node tools/build-population.mjs && node tools/build-font.mjs",
+    "data": "tools/fetch-raw.sh && node tools/build-data.mjs && node tools/build-population.mjs && node tools/build-flags.mjs",
     "shot": "node tools/shot.mjs",
     "test": "tsc && go vet . ./server && go test ./server && node --test tests/*.test.ts",
     "size": "npm run build && node tools/check-size.mjs && node --test tests/built/*.test.ts",
@@ -24,7 +23,6 @@
     "@types/node": "^26.6.12",
     "mapshaper": "^0.8.37",
     "sharp": "^0.35.6",
-    "subset-font": "^2.10.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
   }

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { lightAmount, lightSpread, MIN_LIGHT } from '../tools/light-spread.mjs';
-import { screenText } from '../tools/screen-text.mjs';
 
 type Country = { id: number; iso3: string; name: string; capital: string; population: number; quiz: Record<'capital' | 'flag' | 'light', boolean> };
 const countries: Country[] = JSON.parse(readFileSync('data/countries.json', 'utf8'));
@@ -39,9 +38,4 @@ test('불빛 그림에 알아볼 만큼 불빛이 있다', async () => {
   const dark: string[] = [];
   for (const c of countries.filter((q) => q.quiz.light)) if (await lightAmount(`data/questions/lights/${c.iso3}.webp`) < MIN_LIGHT) dark.push(c.name);
   assert.deepEqual(dark, []);
-});
-
-test('글꼴에 화면의 모든 글자가 있다 (없으면 npm run font)', () => {
-  const have = new Set(readFileSync('tools/glyphs.txt', 'utf8'));
-  assert.deepEqual([...screenText()].filter((ch) => !have.has(ch)), []);
 });

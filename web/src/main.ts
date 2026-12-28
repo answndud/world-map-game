@@ -1,4 +1,5 @@
 import { Globe, type Wave } from './globe.ts';
+import { createArcade, people, type Game } from './arcade.ts';
 import { answer, begin, myGlobe, Refused, TEST, type Lit, type Named, type State, type Verdict } from './api.ts';
 import { share, summary } from './share.ts';
 import { play as sound, soundOn, toggleSound } from './sound.ts';
@@ -97,7 +98,7 @@ function zoomAt(x: number, y: number, factor: number) {
 }
 
 // ── 놀이 ────────────────────────────────────────────────
-type Mode = 'home' | 'daily' | 'mine' | 'name' | 'flag' | 'capital'; // 문제 종류면 그 종류만 끝없이 푼다
+type Mode = 'home' | 'daily' | 'mine' | Game; // Game 은 60초 게임
 let mode: Mode = 'home', play: State | null = null, visit = 0; // visit: 화면을 옮기면 앞 화면의 연출이 이어지지 않게 한다
 let selected: number | undefined, order: number[] = [], busy = true, everPicked = false;
 let tag: Vec3 | null = null, tagTop: Vec3 | null = null;
@@ -133,6 +134,7 @@ function outlineAll(ids: number[]) {
 
 function onTap(x: number, y: number, radius: number) {
   const q = play?.question, browsing = mode === 'mine' || mode === 'home' || play?.done;
+  if (arcade.on()) return arcade.tap(x, y, radius);
   if (busy) return;
   if (!browsing && q?.kind === 'population') return onOrderTap(x, y, radius);
   const tap = resolveTap(world, view, x, y, radius, selected);
@@ -222,11 +224,6 @@ function revealTags(countries: Named[]) {
   });
   placeTags();
 }
-function people(n: number) {
-  const man = Math.round(n / 1e4), eok = Math.floor(man / 1e4), rest = man % 1e4;
-  return `${eok ? `${eok}억 ` : ''}${rest ? `${rest.toLocaleString('ko')}만 ` : ''}명`.replace(' 명', '명');
-}
-
 async function confirm(guess: number[], at: Vec3) {
   const here = visit, many = guess.length > 1;
   busy = true;
@@ -305,15 +302,15 @@ function frameR(i: number) {
   return Math.min(baseR * 3.2, Math.max(baseR, (Math.min(width, height) * 0.22) / Math.max(a.size, 0.004)));
 }
 
-function light(i: number, at: Vec3, level: number, delay = 0) {
+function light(i: number, at: Vec3, level: number, delay = 0, quick = false) {
   const here = visit, area = world.byId.get(i)!, far = Math.max(0.02, extent(area, at)), start = performance.now() + delay;
   // 나라가 화면보다 크면 조금 물러나 불이 번지는 모습을 다 보여 준다
   const seen = Math.min(far, area.size) * view.R;
-  if (!tags.size && seen > Math.min(width, height) * 0.42) flyTo({ R: Math.max(baseR, (view.R * Math.min(width, height) * 0.42) / seen) }, 1300);
+  if (!quick && !tags.size && seen > Math.min(width, height) * 0.42) flyTo({ R: Math.max(baseR, (view.R * Math.min(width, height) * 0.42) / seen) }, 1300);
   const w = Math.max(0.006, Math.min(0.07, far * 0.16)), end = far + w * 6;
   const wave: Wave = { id: i, from: at, radius: 0, level, ring: 1, width: w };
   waves.push(wave);
-  const dur = still.matches ? 700 : 1900;
+  const dur = quick || still.matches ? 700 : 1900;
   animate((now) => {
     const t = Math.min(1, Math.max(0, (now - start) / dur));
     if (still.matches) Object.assign(wave, { radius: 9, ring: 0, level: level * t });
@@ -360,7 +357,7 @@ function placeTags() {
   }
 }
 
-const batchNo = (no: number) => (play?.kind === 'endless' ? (no - 1) % 5 : no - 1);
+const batchNo = (no: number) => no - 1;
 function mark(no: number, level: number) {
   const li = progress.children[batchNo(no)] as HTMLElement;
   li.className = level ? 'lit' : 'dark';
@@ -425,13 +422,13 @@ picture.addEventListener('error', () => {
 
 function finish() {
   const levels = play!.results.map((r) => r.level);
-  ask.textContent = summary(levels).slice(0, -1);
+  ask.textContent = summary(levels);
   note.textContent = play!.today ? '새 문제는 자정에 나와요.' : '';
   buttons([
     ['공유하기', () => void share(play!).then((said) => { note.textContent = said || note.textContent; })],
-    ['내 지구', () => go('mine')],
+    ['맞힌 나라', () => go('mine')],
     ['다른 게임', () => go('home')],
-    ...(play!.today ? [] : [['오늘의 지구', () => { sessionStorage.clear(); void open('daily'); }] as Button]),
+    ...(play!.today ? [] : [['새 문제', () => { sessionStorage.clear(); void open('daily'); }] as Button]),
   ]);
   showAround(play!.results.filter((r) => r.level).flatMap((r) => r.countries.map((c) => c.id)));
 }
@@ -468,7 +465,7 @@ const soundButton = (): Button => [soundOn() ? '소리 끄기' : '소리 켜기'
 
 const go = (to: Mode) => { location.hash = to; };
 addEventListener('hashchange', () => void open(where()));
-const modes: Mode[] = ['home', 'daily', 'mine', 'name', 'flag', 'capital'];
+const modes: Mode[] = ['home', 'daily', 'mine', 'name', 'flag', 'capital', 'people'];
 const where = (): Mode => modes.find((m) => location.hash === `#${m}`) ?? (TEST ? 'daily' : 'home');
 
 /** 화면을 옮긴다. 서버에 닿지 않으면 닿을 때까지 다시 묻는다 */
@@ -482,11 +479,12 @@ async function open(to: Mode) {
   select(undefined);
   showTags([]);
   nameTag.classList.remove('show');
-  if (to === 'home') return showHome(here);
+  if (to !== 'daily' && to !== 'mine') return openArcade(to);
+  arcade.close();
   let mine: Lit[] | undefined, total = 0, state: State | null = null;
   for (;;) {
     try {
-      const [a, b] = await Promise.all([to === 'mine' ? null : to === 'daily' ? begin(to) : begin('endless', to), to === 'daily' ? null : myGlobe()]);
+      const [a, b] = await Promise.all(to === 'daily' ? [begin(to), null] : [null, myGlobe()]);
       state = a; mine = b?.lit; total = b?.total ?? 0;
       break;
     } catch (error) {
@@ -509,26 +507,30 @@ async function open(to: Mode) {
   actions.className = 'corner';
 }
 
-/** 처음 화면. 무엇을 풀지 고른다 */
-function showHome(here: number) {
+/** 처음 화면과 60초 게임. 오늘의 다섯 문제와 화면을 나눠 쓰므로 남은 것을 치운다 */
+function openArcade(to: 'home' | Game) {
   play = null;
   busy = false;
   document.body.dataset.kind = '';
   if (fx.hint) fadeTo('hint', 0, 200);
   picture.hidden = true;
   drawProgress(null);
+  if (to !== 'home') return void arcade.start(to);
   relight();
-  ask.textContent = '어떤 게임을 할까요?';
-  note.textContent = '맞히면 그 나라에 불이 켜져요.';
-  buttons([
-    ['오늘의 지구', () => go('daily'), '하루 한 번 다섯 문제'], ['나라 찾기', () => go('name'), '이름을 보고 찾기'],
-    ['국기 맞히기', () => go('flag'), '국기를 보고 찾기'], ['수도 맞히기', () => go('capital'), '수도를 보고 찾기'],
-  ]);
-  actions.className = 'menu';
+  arcade.home();
   showAround([HOME]);
-  // 전에 켠 나라가 있으면 켠다. 서버가 늦거나 닿지 않아도 게임은 고를 수 있다
-  void myGlobe().then(({ lit: mine }) => { if (here === visit) relight(mine); }, console.error);
 }
+const arcade = createArcade({
+  resolve(x, y, radius) { const tap = resolveTap(world, view, x, y, radius, undefined); canvas.dataset.tap = tap.kind; return tap; },
+  zoom(at, R) { const [lon, lat] = toLonLat(at); flyTo({ lon, lat, R }, 300); },
+  reset() { if (view.R > baseR * 1.15 || view.R < baseR * 0.95) flyTo({ R: baseR }, 300); },
+  look(id, close) { const [lon, lat] = world.byId.get(id)!.center; flyTo({ lon, lat, R: close ? Math.min(baseR * 2.2, frameR(id)) : baseR }, 500); },
+  light: (id, at) => light(id, at ?? toVec(...world.byId.get(id)!.center), 1, 0, true),
+  clear() { waves = []; lit.clear(); names = new Map(); globe.setLit(lit); invalidate(); },
+  outline: outlineAll,
+  around: (ids) => showAround(ids.length ? ids : [HOME]),
+  go: (to) => { location.hash = to; },
+});
 
 function showMine(mine: Lit[], total: number) {
   busy = false;
@@ -536,8 +538,8 @@ function showMine(mine: Lit[], total: number) {
   if (fx.hint) fadeTo('hint', 0, 200);
   picture.hidden = true;
   drawProgress(null);
-  ask.textContent = mine.length === total ? '온 지구에 불이 켜졌어요' : `${total}개국 가운데 ${mine.length}곳이 켜져 있어요`;
-  note.textContent = mine.length > 1 ? '켜진 나라를 누르면 이름이 보여요.' : '문제를 맞히면 이 지구에 불빛이 쌓여요.';
+  ask.textContent = mine.length === total ? '194개국 전부 정복!' : `지금까지 ${total}개국 중 ${mine.length}개국`;
+  note.textContent = mine.length > 1 ? '켜진 나라를 누르면 이름이 보여요.' : '오늘의 다섯 문제를 맞히면 여기에 모여요.';
   buttons([['게임 고르기', () => go('home')], soundButton()]);
   showAround(mine.map((c) => c.id));
 }
@@ -558,7 +560,7 @@ canvas.addEventListener('pointerdown', (e) => {
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   // 돌고 있거나 움직이는 지구를 누르면 멈추기만 한다
-  const moving = isMoving();
+  const moving = isMoving() && !arcade.on(); // 60초 게임에서는 한 번 더 누를 시간이 없다
   if (!busy && !guiding()) stopFlight();
   press = { x: e.clientX, y: e.clientY, ok: pointers.size === 1 && !moving && e.button === 0 };
   if (pointers.size > 1) press.ok = false;
@@ -613,6 +615,7 @@ canvas.addEventListener('wheel', (e) => {
 addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey || (guiding() && e.key !== 'Tab')) return;
   if ((e.target as Element).closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return;
+  if (arcade.key(e.key)) return e.preventDefault();
   const step = e.shiftKey ? 14 : 52, arrows: Record<string, [number, number]> = {
     ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step],
   };
@@ -684,7 +687,7 @@ if (import.meta.env.MODE === 'test') Object.assign(window, {
   wm: {
     view, waves: () => waves.length, drawn: () => drawn, home: () => baseR,
     look(lon: number, lat: number, R: number) { stopFlight(); Object.assign(view, { lon, lat, R }); select(undefined); },
-    moving: isMoving, flying: () => flight !== null,
+    arcade, moving: isMoving, flying: () => flight !== null,
     busy: () => flight !== null || frame !== 0,
     at: (i: number) => project(view, toVec(...world.byId.get(i)!.center)),
     dark() { lit.clear(); globe.setLit(lit); invalidate(); },

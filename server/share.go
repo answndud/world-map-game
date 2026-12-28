@@ -94,7 +94,12 @@ func sendCard(w http.ResponseWriter, b []byte, cache string) {
 }
 
 func (s *Server) homeCard(w http.ResponseWriter, r *http.Request) {
-	sendCard(w, s.card.make([]int{100, 65, 100, 35, 100}), "public, max-age=86400")
+	b, err := fs.ReadFile(s.data, "data/og.jpg")
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	sendCard(w, b, "public, max-age=86400")
 }
 
 var counts = [...]string{"", "한", "두", "세", "네"}
@@ -108,12 +113,9 @@ func (v Shared) Summary() string {
 		}
 	}
 	if n == len(v.Levels) {
-		return "다섯 문제를 모두 맞혀 불을 켰어요."
+		return fmt.Sprintf("%d문제 전부 정답!", n)
 	}
-	if n == 0 {
-		return "오늘은 지구가 캄캄했어요."
-	}
-	return fmt.Sprintf("다섯 문제 가운데 %s 문제를 맞혀 불을 켰어요.", counts[n])
+	return fmt.Sprintf("%d문제 중 %d문제 정답!", len(v.Levels), n)
 }
 
 func (v Shared) Moons() string {
@@ -137,13 +139,13 @@ var sharePage = template.Must(template.New("share").Parse(`<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>{{.V.Day}}, 밤의 지구</title>
+<title>{{.V.Day}}, 60초 지구</title>
 <meta name="description" content="{{.V.Summary}}">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#04060a">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="밤의 지구">
-<meta property="og:title" content="{{.V.Day}}, 밤의 지구">
+<meta property="og:site_name" content="60초 지구">
+<meta property="og:title" content="{{.V.Day}}, 60초 지구">
 <meta property="og:description" content="{{.V.Moons}} {{.V.Summary}}">
 <meta property="og:url" content="{{.URL}}">
 <meta property="og:image" content="{{.URL}}.jpg">
@@ -154,12 +156,11 @@ var sharePage = template.Must(template.New("share").Parse(`<!doctype html>
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2304060a'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%23122037'/%3E%3Ccircle cx='20' cy='13' r='2.4' fill='%23ffb45c'/%3E%3C/svg%3E">
 <style>
-@font-face { font-family: Batang; src: url(/fonts/batang.woff2) format('woff2'); font-display: swap; }
 :root { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
-body { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 32px 24px; background: #000102; color: #dfe8f8; font-family: Batang, 'Apple SD Gothic Neo', serif; text-align: center; word-break: keep-all; }
+body { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 32px 24px; background: #000102; color: #dfe8f8; font-family: Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif; text-align: center; word-break: keep-all; }
 img { width: min(100vw, 900px); height: auto; margin: 0 -24px -10px; mask: radial-gradient(closest-side, #000 62%, transparent); }
-h1 { font-size: clamp(27px, 3.4vw, 42px); font-weight: 400; letter-spacing: -.02em; }
+h1 { font-size: clamp(27px, 3.4vw, 42px); font-weight: 800; letter-spacing: -.02em; }
 p { text-wrap: balance; font-size: 18px; line-height: 1.6; color: #aebddb; }
 a { margin-top: 10px; padding: 14px 28px; border: 1px solid #4a5b7a; border-radius: 99px; color: #dfe8f8; font-size: 18px; text-decoration: none; }
 a:hover { border-color: #cfe0ff; }
@@ -168,9 +169,9 @@ a:focus-visible { outline: 2px solid #cfe0ff; outline-offset: 3px; }
 </head>
 <body>
 <img src="{{.Path}}.jpg" width="1200" height="630" alt="밝기가 다른 불빛 다섯 개">
-<h1>{{.V.Day}}, 밤의 지구</h1>
+<h1>{{.V.Day}}, 60초 지구</h1>
 <p>{{.V.Summary}}</p>
-<a href="/">나도 불 켜러 가기</a>
+<a href="/">나도 하기</a>
 </body>
 </html>
 `))

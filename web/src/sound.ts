@@ -1,5 +1,5 @@
-// 소리는 파일 없이 만든다. 처음에는 꺼져 있다.
-let on = localStorage.getItem('sound') === 'on', ctx: AudioContext | null = null, out: AudioNode;
+// 소리는 파일 없이 만든다. 단추를 누른 뒤에만 나므로 처음부터 켜 둔다.
+let on = localStorage.getItem('sound') !== 'off', ctx: AudioContext | null = null, out: AudioNode;
 export const soundOn = () => on;
 export function toggleSound() {
   on = !on;
@@ -23,9 +23,9 @@ function ready(): AudioContext {
   return ctx;
 }
 
-function note(hz: number, at: number, long: number, loud: number, bend = 1) {
+function note(hz: number, at: number, long: number, loud: number, bend = 1, type: OscillatorType = 'sine') {
   const c = ctx!, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
-  o.type = 'sine';
+  o.type = type;
   o.frequency.setValueAtTime(hz, t);
   if (bend !== 1) o.frequency.exponentialRampToValueAtTime(hz * bend, t + long);
   g.gain.setValueAtTime(0, t);
@@ -35,10 +35,16 @@ function note(hz: number, at: number, long: number, loud: number, bend = 1) {
   o.start(t); o.stop(t + long + 0.05);
 }
 
-/** 불빛은 늦게 맞힐수록 음이 적게 울린다 */
-export function play(what: 'pick' | 'light' | 'wrong' | 'dark', level = 100) {
+/** level: 불빛은 밝기, hit 는 연속으로 맞힌 수. 연속일수록 음이 높아진다 */
+export function play(what: 'pick' | 'light' | 'wrong' | 'dark' | 'hit' | 'miss' | 'tick' | 'go' | 'end' | 'record', level = 100) {
   if (!on) return;
   ready();
+  if (what === 'hit') { const hz = 523.3 * 2 ** (Math.min(level, 15) / 12); note(hz, 0, 0.12, 0.3, 1, 'triangle'); note(hz * 1.5, 0.06, 0.2, 0.3, 1, 'triangle'); }
+  if (what === 'miss') note(160, 0, 0.28, 0.22, 0.55, 'square');
+  if (what === 'tick') note(880, 0, 0.07, 0.22, 1, 'triangle');
+  if (what === 'go') note(1174.7, 0, 0.35, 0.35, 1, 'triangle');
+  if (what === 'end') [523.3, 392, 329.6].forEach((hz, k) => note(hz, k * 0.13, 0.3, 0.35, 1, 'triangle'));
+  if (what === 'record') [523.3, 659.3, 784, 1046.5, 784, 1046.5].forEach((hz, k) => note(hz, k * 0.1, 0.3, 0.35, 1, 'triangle'));
   if (what === 'pick') note(587, 0, 0.16, 0.22);
   if (what === 'wrong') note(196, 0, 0.5, 0.5, 0.84);
   if (what === 'dark') { note(174.6, 0, 1.6, 0.45, 0.94); note(130.8, 0.18, 2, 0.4, 0.94); }

@@ -34,6 +34,8 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("GET /api/plays/{id}/questions/{no}/image", s.image)
 	mux.HandleFunc("GET /api/plays/{id}/questions/{no}/flags/{country}", s.image)
 	mux.HandleFunc("GET /api/globe", s.globe)
+	mux.HandleFunc("GET /api/deck", s.deck)
+	mux.HandleFunc("GET /api/flags.webp", s.flags)
 	mux.HandleFunc("GET /s/{share}", s.share)
 	mux.HandleFunc("GET /og.jpg", s.homeCard)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

@@ -149,13 +149,13 @@ for (const still of [false, true]) test(`키보드만으로 다섯 문제를 끝
   await expect(page.locator(globe)).toHaveAttribute('data-order', ['IND', 'JPN', 'KOR', 'MNG'].map((i) => by(i).id).join());
   await page.keyboard.press('Enter');
   await expect(page.locator('#tags')).toContainText('14억 5,094만명');
-  await expect(page.locator('#ask')).toHaveText('다섯 문제를 모두 맞혀 불을 켰어요', { timeout: 10_000 });
+  await expect(page.locator('#ask')).toHaveText('5문제 전부 정답!', { timeout: 10_000 });
   await expect(page.locator('#progress li.lit')).toHaveCount(5);
   // 단추까지 키보드로 간다
-  const mine = page.getByRole('button', { name: '내 지구' });
+  const mine = page.getByRole('button', { name: '맞힌 나라' });
   await expect(async () => { await page.keyboard.press('Tab'); await expect(mine).toBeFocused({ timeout: 100 }); }).toPass();
   await page.keyboard.press('Enter');
-  await expect(page.locator('#ask')).toHaveText('194개국 가운데 7곳이 켜져 있어요');
+  await expect(page.locator('#ask')).toHaveText('지금까지 194개국 중 7개국');
   if (still) { await idle(page); const lon = await page.evaluate(() => window.wm.view.lon); await page.waitForTimeout(600); expect(await page.evaluate(() => window.wm.view.lon)).toBe(lon); }
 });
 
@@ -244,29 +244,89 @@ test('인구 문제: 이름표가 다시 그려지기 전에 눌러도 지금 �
   await expect(page.locator(globe)).toHaveAttribute('data-order', String(by('JPN').id));
 });
 
-test('처음에 게임을 고르고, 고른 종류만 나오고, 그만두면 다시 고른다', async ({ page }) => {
+type Peek = { answer: number; locked: boolean; playing: boolean; score: number; left: number };
+const peek = (page: Page) => page.evaluate(() => (window as unknown as { wm: { arcade: { peek(): Peek } } }).wm.arcade.peek());
+const hurry = (page: Page, ms: number) => page.evaluate((n) => (window as unknown as { wm: { arcade: { hurry(ms: number): void } } }).wm.arcade.hurry(n), ms);
+const ready = (page: Page) => expect.poll(async () => { const s = await peek(page); return s.playing && !s.locked; }, { timeout: 15_000 }).toBe(true);
+async function home(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?coarse=0.2');
   await page.waitForSelector('canvas.ready');
-  await expect(page.locator('#ask')).toHaveText('어떤 게임을 할까요?');
-  await expect(page.locator('#progress li')).toHaveCount(0);
-  const { width, height } = page.viewportSize()!, header = (await page.locator('header').boundingBox())!;
-  await expect(page.locator('#actions button')).toHaveCount(4);
-  for (const b of await page.locator('#actions button').all()) {
+}
+/** 나라 하나를 누른다. 작은 나라는 확대되면 이어서 누른다 */
+async function touch(page: Page, id: number) {
+  await page.evaluate(([lon, lat]) => window.wm.look(lon!, lat!, window.wm.home()), countries[id - 1]!.center);
+  for (let n = 0; n < 5; n++) {
+    const p = await page.evaluate((i) => window.wm.at(i), id);
+    await press(page, p![0], p![1]);
+    if ((await page.locator(globe).getAttribute('data-tap')) !== 'zoom') return;
+    await expect.poll(() => page.evaluate(() => window.wm.flying())).toBe(false);
+  }
+}
+
+test('첫 화면: 네 게임과 오늘의 다섯 문제를 고를 수 있고, 나가면 다시 고른다', async ({ page }) => {
+  await home(page);
+  await expect(page.locator('#arcade .game')).toHaveCount(4);
+  const { width, height } = page.viewportSize()!;
+  for (const b of await page.locator('#arcade button').all()) {
     const r = (await b.boundingBox())!;
-    expect(r.x >= 0 && r.x + r.width <= width && r.y > header.y + header.height && r.y + r.height <= height).toBe(true);
+    expect(r.x >= 0 && r.x + r.width <= width && r.y >= 0 && r.y + r.height <= height).toBe(true);
   }
-  for (const [name, kind] of [['나라 찾기', 'name'], ['국기 맞히기', 'flag'], ['수도 맞히기', 'capital']] as const) {
+  for (const [name, kind] of [['나라 찾기', 'name'], ['국기 찾기', 'flag'], ['수도 찾기', 'capital'], ['인구 대결', 'people']] as const) {
     await page.getByRole('button', { name }).click();
-    await expect(page.locator('body')).toHaveAttribute('data-kind', kind);
-    await expect(page.locator('#progress li')).toHaveCount(5);
-    await page.getByRole('button', { name: '그만하기' }).click();
-    await expect(page.locator('#ask')).toHaveText('어떤 게임을 할까요?');
+    await expect(page.locator('body')).toHaveAttribute('data-mode', kind);
+    await ready(page);
+    await page.getByRole('button', { name: '그만' }).click();
+    await expect(page.locator('#arcade .game')).toHaveCount(4);
   }
-  await page.getByRole('button', { name: '오늘의 지구' }).click();
-  await expect(page.locator('body')).toHaveAttribute('data-kind', 'name');
+  await page.getByRole('button', { name: '오늘의 다섯 문제' }).click();
+  await expect(page.locator('#progress li')).toHaveCount(5);
   await page.goBack();
-  await expect(page.locator('#ask')).toHaveText('어떤 게임을 할까요?');
+  await expect(page.locator('#arcade .game')).toHaveCount(4);
+});
+
+test('60초 나라 찾기: 한 번 누르면 바로 판정하고, 끝나면 최고 기록이 남는다', async ({ page }) => {
+  await home(page);
+  await page.getByRole('button', { name: '나라 찾기' }).click();
+  await ready(page);
+  for (const want of [100, 200, 400]) { // 세 번 연속이면 두 배
+    await touch(page, (await peek(page)).answer);
+    await expect(page.locator('.score')).toHaveText(String(want));
+  }
+  // 두 번 틀리면 정답을 보여 주고 넘어간다. 틀릴 때마다 3초가 준다
+  const before = await peek(page), wrong = before.answer === by('CHN').id ? by('BRA').id : by('CHN').id;
+  await touch(page, wrong);
+  await expect(page.locator('#note')).toContainText('한 번 더!');
+  expect((await peek(page)).left).toBeLessThanOrEqual(before.left - 3000);
+  await touch(page, wrong);
+  await expect(page.locator('#note')).toContainText(`정답은 여기, ${countries[before.answer - 1]!.name}!`);
+  await ready(page);
+  expect((await peek(page)).answer).not.toBe(before.answer);
+  await hurry(page, 100);
+  await expect(page.locator('.result')).toContainText('400점');
+  await expect(page.locator('.missed')).toContainText(countries[before.answer - 1]!.name);
+  await page.getByRole('button', { name: '다시 하기' }).click();
+  await ready(page);
+  expect((await peek(page)).score).toBe(0);
+  await page.getByRole('button', { name: '그만' }).click();
+  await expect(page.getByRole('button', { name: '나라 찾기' })).toContainText('최고 400점');
+});
+
+test('60초 인구 대결: 더 많은 쪽을 고르면 점수가 오르고, 틀리면 시간이 준다', async ({ page }) => {
+  await home(page);
+  await page.getByRole('button', { name: '인구 대결' }).click();
+  await ready(page);
+  const people = JSON.parse(readFileSync('data/countries.json', 'utf8')) as { name: string; population: number }[];
+  for (const [n, right] of [true, true, false].entries()) {
+    const { answer, left } = await peek(page), names = await page.locator('.side > b').allTextContents();
+    const [a, b] = names.map((name) => people.find((c) => c.name === name)!.population);
+    expect(answer).toBe(a! > b! ? 0 : 1); // 자료로 다시 따져도 같은 답이다
+    await page.locator('.side').nth(right ? answer : 1 - answer).click();
+    await expect(page.locator('.side .count').first()).toContainText('명');
+    await expect(page.locator('.score')).toHaveText(String(right ? (n + 1) * 100 : 200));
+    if (!right) expect((await peek(page)).left).toBeLessThanOrEqual(left - 3000);
+    await ready(page);
+  }
 });
 
 test('정답을 크게 보여 준 뒤 물러나는 동안 눌러도 확대된 채 멈추지 않는다', async ({ page }) => {
