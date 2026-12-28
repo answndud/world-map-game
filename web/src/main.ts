@@ -30,9 +30,9 @@ const spin = { x: 0, y: 0 };
 // 그래픽카드가 없는 CI에서는 그림만 거칠게 그린다. 누르는 위치 계산은 그대로다.
 const COARSE = import.meta.env.MODE === 'test' ? Number(new URLSearchParams(location.search).get('coarse') ?? 1) : 1;
 
+// 이 안에서 invalidate를 불러도 다음 프레임은 끝에서 한 번만 예약한다. 그래서 frame은 끝에서 비운다.
 function tick(now: number) {
-  frame = 0;
-  const dt = Math.min(50, now - last);
+  const dt = Math.min(50, Math.max(0, now - last)); // invalidate가 적은 시각이 now보다 조금 늦을 수 있다
   last = now;
   if (spin.x || spin.y) {
     rotate(spin.x * dt, spin.y * dt);
@@ -49,7 +49,7 @@ function tick(now: number) {
     placeTags();
     drawn++;
   }
-  if (spin.x || spin.y || animations.size) frame = requestAnimationFrame(tick);
+  frame = spin.x || spin.y || animations.size || dirty ? requestAnimationFrame(tick) : 0;
 }
 let drawn = 0;
 

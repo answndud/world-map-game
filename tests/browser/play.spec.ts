@@ -79,6 +79,23 @@ test('돌리다가 답이 골라지지 않고, 멈춘 지구는 다시 그리지
   expect(await page.evaluate(() => window.wm.drawn())).toBe(drawn);
 });
 
+test('튕긴 지구는 점점 느려져 멈추고, 한 프레임에 한 번만 그린다', async ({ page }) => {
+  await open(page, 'KOR', false);
+  await idle(page);
+  const { width, height } = page.viewportSize()!, y = height * 0.6;
+  for (const dir of [-1, 1, -1]) {
+    const from = await page.evaluate(() => { const s = { frames: 0, drawn: window.wm.drawn(), on: true }; Object.assign(window, { seen: s }); requestAnimationFrame(function f() { s.frames++; if (s.on) requestAnimationFrame(f); }); return s.drawn; });
+    await page.mouse.move(width / 2, y);
+    await page.mouse.down();
+    for (let k = 1; k <= 8; k++) await page.mouse.move(width / 2 + dir * k * 15, y);
+    await page.mouse.up();
+    await page.waitForFunction(() => !window.wm.moving() && !window.wm.busy(), null, { timeout: 15_000 });
+    const end = await page.evaluate(() => { const s = (window as unknown as { seen: { frames: number; on: boolean } }).seen; s.on = false; return { frames: s.frames, drawn: window.wm.drawn(), view: window.wm.view }; });
+    expect(end.drawn - from).toBeLessThanOrEqual(end.frames + 2);
+    expect(Number.isFinite(end.view.lon) && Number.isFinite(end.view.lat)).toBe(true);
+  }
+});
+
 test('틀리면 단서를 주고, 세 번 틀리면 정답을 보여 준 뒤 넘어간다', async ({ page }) => {
   await open(page, 'EGY,KOR');
   const guess = async (iso: string) => { await pick(page, by(iso)); await page.keyboard.press('Escape'); await pick(page, by(iso)); const p = await page.evaluate((i) => window.wm.at(i), by(iso).id); await press(page, p![0], p![1]); };
