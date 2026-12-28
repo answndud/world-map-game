@@ -144,6 +144,7 @@ function onTap(x: number, y: number, radius: number) {
   if (tap.kind === 'zoom') {
     const [lon, lat] = toLonLat(tap.at);
     select(undefined);
+    note.textContent = '작은 나라가 모여 있어 확대했어요.';
     return flyTo({ lon, lat, R: tap.R }, 650);
   }
   if (tap.i !== selected || browsing) {
@@ -525,12 +526,11 @@ function openArcade(to: 'home' | Game) {
 }
 const arcade = createArcade({
   resolve(x, y, radius) { const tap = resolveTap(world, view, x, y, radius, undefined); canvas.dataset.tap = tap.kind; return tap; },
-  zoom(at, R) { const [lon, lat] = toLonLat(at); flyTo({ lon, lat, R }, 300); },
-  reset() { if (view.R > baseR * 1.15 || view.R < baseR * 0.95) flyTo({ R: baseR }, 300); },
-  look(id, close) { const [lon, lat] = world.byId.get(id)!.center; flyTo({ lon, lat, R: close ? Math.min(baseR * 2.2, frameR(id)) : baseR }, 500); },
+  reset(start) { if (view.R > baseR * 1.15 || start && view.R < baseR * 0.95) flyTo({ R: baseR }, 300); },
+  look(id, name) { const [lon, lat] = world.byId.get(id)!.center; flyTo({ lon, lat }, 500); if (name) showName(name, id); }, // 돌리기만 하고 크기는 그대로 둔다
   light: (id, at) => light(id, at ?? toVec(...world.byId.get(id)!.center), 1, 0, true),
   clear() { waves = []; lit.clear(); names = new Map(); globe.setLit(lit); invalidate(); },
-  outline: outlineAll,
+  outline(ids) { if (!ids.length) nameTag.classList.remove('show'); outlineAll(ids); },
   around: (ids) => showAround(ids.length ? ids : [HOME]),
   go: (to) => { location.hash = to; },
 });

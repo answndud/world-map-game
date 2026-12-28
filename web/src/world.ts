@@ -93,7 +93,7 @@ function distanceTo(area: Area, lon: number, lat: number, limit: number): number
 export type Tap =
   | { kind: 'country'; i: number; at: Vec3 }
   | { kind: 'other'; name: string }
-  | { kind: 'zoom'; at: Vec3; R: number }
+  | { kind: 'zoom'; at: Vec3; R: number; near: number[]; hit: Tap } // near: 손가락 폭 안의 나라들, hit: 확대하지 않는다면 고를 곳
   | { kind: 'none' };
 
 /** 이름표와 그 네 변의 화면 좌표 */
@@ -101,7 +101,7 @@ export type Tag = { i: number; box: [number, number, number, number] };
 
 /**
  * 누른 곳을 해석한다. 정답이 무엇인지는 전혀 보지 않는다.
- * 손가락 폭 안에 작은 나라가 다른 나라와 겹치면 고르지 않고 구분될 만큼 확대한다.
+ * 손가락 폭 안에 작은 나라가 다른 나라와 겹치면 고르지 않고 구분될 만큼 확대하라고 한다. 60초 게임은 확대하지 않고 near 를 쓴다.
  * among은 화면에 이름표를 보여 준 나라들이다. 있으면 그 가운데서만 찾고, 이름표를 눌러도 그 나라로 본다.
  */
 export function resolveTap(world: World, view: View, x: number, y: number, radius: number, selected?: number, among?: readonly Tag[]): Tap {
@@ -136,7 +136,7 @@ export function resolveTap(world: World, view: View, x: number, y: number, radiu
   if (rivals.length && (small(hit.area) || rivals.some((n) => small(n.area)))) {
     if (view.R < MAX_R * 0.98) {
       const next = Math.min(...rivals.map((n) => Math.max(n.d, 1e-9)));
-      return { kind: 'zoom', at, R: Math.min(MAX_R, Math.max(view.R * 1.6, (radius * 1.3) / next)) };
+      return { kind: 'zoom', at, R: Math.min(MAX_R, Math.max(view.R * 1.6, (radius * 1.3) / next)), near: near.filter((n) => isCountry(n.area)).map((n) => n.area.i), hit: pick(hit.area) };
     }
     // 더 확대할 수 없으면 점으로 보이는 가장 작은 나라가 먼저다
     const dots = [hit, ...rivals].filter((n) => isCountry(n.area) && n.area.size * view.R < DOT_PX).sort((a, b) => a.d - b.d);

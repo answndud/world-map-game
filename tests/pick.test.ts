@@ -40,6 +40,16 @@ for (const s of screens) test(`${s.name}: 194개국을 모두 고를 수 있다`
   assert.deepEqual(failed, []);
 });
 
+// 60초 게임은 저절로 확대하지 않으므로, 처음 크기에서 한 번만 눌러도 맞힐 수 있어야 한다
+for (const s of screens) test(`${s.name}: 확대하지 않고 한 번에 194개국을 모두 맞힐 수 있다`, () => {
+  const failed = countries.filter((c) => [0, 3].some((wobble) => {
+    const view = viewAt(s, wrapLon(c.center[0] + 7), Math.max(-80, Math.min(80, c.center[1] - 5))), p = project(view, toVec(...c.center))!;
+    const r = resolveTap(world, view, p[0] + wobble, p[1] - wobble, s.radius);
+    return !(r.kind === 'zoom' ? r.near.includes(c.id) : r.kind === 'country' && r.i === c.id);
+  }));
+  assert.deepEqual(failed.map((c) => c.name), []);
+});
+
 test('작은 나라를 품은 큰 나라도 고를 수 있다', () => {
   for (const s of screens) for (const [iso, lon, lat] of [['ITA', 14.5, 41.4], ['ZAF', 23, -31], ['FRA', 2.5, 47], ['ESP', -4, 40]] as const) {
     const { r } = tapUntilPicked(s, lon, lat);

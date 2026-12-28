@@ -8,9 +8,8 @@ type Card = { id: number; name: string; capital?: string; flag: boolean; populat
 /** 지구를 다루는 일은 main.ts 가 한다 */
 export type Stage = {
   resolve(x: number, y: number, radius: number): Tap;
-  zoom(at: Vec3, R: number): void;
-  reset(): void; // 처음 크기로
-  look(id: number, close: boolean): void;
+  reset(start?: boolean): void; // 처음 크기로. 판을 시작할 때가 아니면 축소만 한다
+  look(id: number, name?: string): void;
   light(id: number, at?: Vec3): void;
   clear(): void;
   outline(ids: number[]): void;
@@ -109,7 +108,7 @@ export function createArcade(stage: Stage) {
     close();
     const mine = run;
     game = g;
-    stage.clear(); stage.outline([]); stage.reset();
+    stage.clear(); stage.outline([]); stage.reset(true);
     root.className = 'count';
     const big = make('strong', 'big', '준비');
     root.replaceChildren(make('p', 'sub', GAMES[g].title), big, make('p', 'sub', GAMES[g].note));
@@ -231,7 +230,7 @@ export function createArcade(stage: Stage) {
     locked = true;
     missed.push(c);
     note.textContent = `${why}정답은 여기, ${c.name}!`;
-    stage.look(c.id, true); stage.outline([c.id]);
+    stage.look(c.id, c.name); stage.outline([c.id]);
     await wait(1200);
     if (mine === run && playing) next();
   }
@@ -240,16 +239,18 @@ export function createArcade(stage: Stage) {
     if (!playing || locked || !now) return;
     const t = stage.resolve(x, y, radius);
     if (t.kind === 'none') return;
-    if (t.kind === 'zoom') return stage.zoom(t.at, t.R);
-    if (t.kind === 'other') { note.textContent = `${t.name}? 거긴 문제에 안 나와!`; return; }
-    if (t.i === now.id) {
+    // 멋대로 확대하지 않는다. 작은 나라가 모인 곳에서는 손가락 폭 안에 정답이 있으면 맞은 것으로 친다
+    const hit = t.kind === 'zoom' ? t.hit : t;
+    if (t.kind === 'zoom' ? t.near.includes(now.id) : t.kind === 'country' && t.i === now.id) {
       found.push(now.id);
-      stage.light(now.id, t.at);
+      stage.light(now.id, hit.kind === 'country' && hit.i === now.id ? hit.at : undefined);
       win(game === 'name' ? '' : now.name, x, y);
       return next();
     }
+    if (hit.kind === 'other') { note.textContent = `${hit.name}? 거긴 문제에 안 나와!`; return; }
+    if (hit.kind !== 'country') return;
     lose(LOSS, x, y);
-    const wrong = `땡! 거긴 ${byId.get(t.i)!.name}. `;
+    const wrong = `땡! 거긴 ${byId.get(hit.i)!.name}. `;
     if (++misses > 1) return void reveal(wrong);
     note.textContent = `${wrong}한 번 더!`;
   }
@@ -264,7 +265,7 @@ export function createArcade(stage: Stage) {
       s.classList.add(pair![k] === more ? 'more' : 'less');
     });
     if (right) { win(''); found.push(more.id); stage.light(more.id); } else { lose(LOSS * Math.min(3, ++bad)); missed.push(more); } // 막 누르는 것이 통하지 않게 연속으로 틀리면 더 깎는다
-    stage.look(more.id, false);
+    stage.look(more.id);
     await wait(right ? 600 : 1200);
     if (mine === run && playing) next();
   }

@@ -253,15 +253,11 @@ async function home(page: Page) {
   await page.goto('/?coarse=0.2');
   await page.waitForSelector('canvas.ready');
 }
-/** 나라 하나를 누른다. 작은 나라는 확대되면 이어서 누른다 */
+/** 나라 하나를 한 번 누른다. 60초 게임에서는 저절로 확대되지 않는다 */
 async function touch(page: Page, id: number) {
   await page.evaluate(([lon, lat]) => window.wm.look(lon!, lat!, window.wm.home()), countries[id - 1]!.center);
-  for (let n = 0; n < 5; n++) {
-    const p = await page.evaluate((i) => window.wm.at(i), id);
-    await press(page, p![0], p![1]);
-    if ((await page.locator(globe).getAttribute('data-tap')) !== 'zoom') return;
-    await expect.poll(() => page.evaluate(() => window.wm.flying())).toBe(false);
-  }
+  const p = await page.evaluate((i) => window.wm.at(i), id);
+  await press(page, p![0], p![1]);
 }
 
 test('첫 화면: 네 게임과 오늘의 다섯 문제를 고를 수 있고, 나가면 다시 고른다', async ({ page }) => {
@@ -425,6 +421,30 @@ test('빠르게 도는 지구를 누르면 멈추기만 하고, 첫 화면의 �
   }, [by('RUS').id, steps]);
   expect(await flick(4)).toBeUndefined();
   expect(await flick(0)).toBeTruthy(); // 멈춘 지구를 누르면 답으로 받는다
+});
+
+test('60초 게임에서는 틀려도, 작은 나라를 눌러도, 정답을 보여 줄 때도 지구가 저절로 확대되지 않는다', async ({ page }) => {
+  await home(page);
+  await page.getByRole('button', { name: '나라 찾기' }).click();
+  await ready(page);
+  await page.evaluate(() => { // 처음부터 끝까지 가장 컸던 크기를 적어 둔다
+    const w = window as unknown as { most: number }; w.most = 0;
+    const watch = () => { w.most = Math.max(w.most, window.wm.view.R / window.wm.home()); requestAnimationFrame(watch); };
+    watch();
+  });
+  const zoomed = new Set<string | null>();
+  for (let n = 0; n < 6; n++) {
+    await ready(page);
+    await hurry(page, 60_000);
+    const { answer } = await peek(page), small = [by('LUX').id, by('LIE').id].find((i) => i !== answer)!; // 이웃과 겹치는 작은 나라를 두 번 틀린다
+    for (let k = 0; k < 2 && !(await peek(page)).locked; k++) { await touch(page, small); zoomed.add(await page.locator(globe).getAttribute('data-tap')); }
+    if (n % 2) await touch(page, (await peek(page)).answer);
+  }
+  await ready(page);
+  await touch(page, (await peek(page)).answer);
+  await page.waitForTimeout(600);
+  expect(zoomed).toContain('zoom'); // 예전 규칙이면 확대되었을 곳을 실제로 눌렀다
+  expect(await page.evaluate(() => (window as unknown as { most: number }).most)).toBeLessThan(1.02);
 });
 
 test('다른 앱에 다녀오면 시간은 그대로이고 새 문제가 나온다', async ({ page }) => {
