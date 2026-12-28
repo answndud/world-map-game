@@ -175,6 +175,28 @@ test('응답이 끊기면 같은 답을 다시 보내고, 시도는 한 번만 �
   expect(new Set(keys).size).toBe(1);
 });
 
+test('인구 문제: 이름표가 다시 그려지기 전에 눌러도 지금 자리로 해석한다', async ({ page }) => {
+  await open(page, 'population:IND-JPN-KOR-MNG,BRA');
+  await asked(page, 'population');
+  await page.evaluate(([lon, lat]) => window.wm.look(lon!, lat!, window.wm.home() * 2), by('KOR').center);
+  await idle(page); // 가운데에 대한민국의 이름표가 그려졌다
+  await page.evaluate(([lon, lat]) => {
+    window.wm.look(lon!, lat!, window.wm.home() * 2); // 그릴 틈 없이 바로 엔터를 누른다
+    document.querySelector('canvas')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  }, by('JPN').center);
+  await expect(page.locator(globe)).toHaveAttribute('data-order', String(by('JPN').id));
+});
+
+test('처음 온 사람이 탭 두 개를 함께 열어도 한 사람이다', async ({ context }) => {
+  const tabs = await Promise.all([context.newPage(), context.newPage()]);
+  // 쿠키가 늦게 도착하는 동안 다른 탭도 시작하게 한다
+  await context.route('**/api/plays', async (route) => { const response = await route.fetch(); await new Promise((r) => setTimeout(r, 400)); await route.fulfill({ response }); });
+  await Promise.all(tabs.map((t) => t.goto('/?coarse=0.2')));
+  const ids = await Promise.all(tabs.map(async (t) => { await t.waitForSelector('#progress li'); return t.evaluate(() => sessionStorage.getItem('play:daily:')); }));
+  expect(ids[0]).toBeTruthy();
+  expect(ids[1]).toBe(ids[0]);
+});
+
 test('탭 두 개: 늦은 탭은 시도를 잃지 않고 이어서 푼다. 새로 고쳐도 그대로다', async ({ page, context }) => {
   await open(page, 'EGY,KOR');
   // 두 번째 탭은 같은 판을 이어받는다

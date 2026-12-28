@@ -163,6 +163,7 @@ function onTap(x: number, y: number, radius: number) {
 
 /** 인구 문제: 누를 때마다 번호가 붙고, 붙은 나라를 다시 누르면 그 번호부터 지운다 */
 function onOrderTap(x: number, y: number, radius: number) {
+  placeTags(); // 느린 기기에서는 이름표가 아직 앞 장면의 자리에 있을 수 있다
   const choices = [...tags].map(([i, el]): Tag => { const r = el.getBoundingClientRect(); return { i, box: [r.left, r.top, r.right, r.bottom] }; });
   const tap = resolveTap(world, view, x, y, radius, order[3], choices);
   canvas.dataset.tap = tap.kind;
@@ -288,7 +289,7 @@ function refused(error: unknown) {
     note.textContent = error.reason === 'conflict' ? '다른 창에서 먼저 답했어요. 여기서 이어서 풀어요.' : '이미 답한 적이 있어요.';
     return;
   }
-  void open(mode).then(() => { note.textContent = '시간이 지나 새 문제로 바뀌었어요.'; });
+  void open(mode).then(() => { note.textContent = error.reason === 'expired' ? '시간이 지나 새 문제로 바뀌었어요.' : '판을 다시 불러왔어요.'; });
 }
 
 function showWrong(v: Verdict) {

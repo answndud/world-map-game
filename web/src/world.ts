@@ -106,7 +106,9 @@ export type Tag = { i: number; box: [number, number, number, number] };
  */
 export function resolveTap(world: World, view: View, x: number, y: number, radius: number, selected?: number, among?: readonly Tag[]): Tap {
   const at = unproject(view, x, y);
-  const tag = among?.find(({ box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3]);
+  const gap = ({ box }: Tag) => Math.hypot(x - (box[0] + box[2]) / 2, y - (box[1] + box[3]) / 2);
+  // 축소해서 이름표가 겹쳤으면 가운데가 가까운 쪽이다
+  const tag = among?.filter(({ box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3]).sort((a, b) => gap(a) - gap(b))[0];
   if (tag) return { kind: 'country', i: tag.i, at: toVec(...world.byId.get(tag.i)!.center) };
   if (!at) return { kind: 'none' };
   const [lon, lat] = toLonLat(at), reach = radius / view.R;

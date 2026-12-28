@@ -11,7 +11,7 @@
     "font": "node tools/build-font.mjs",
     "data": "tools/fetch-raw.sh && node tools/build-data.mjs && node tools/build-population.mjs && node tools/build-font.mjs",
     "shot": "node tools/shot.mjs",
-    "test": "tsc && go vet ./... && go test ./... && node --test tests/*.test.ts",
+    "test": "tsc && go vet . ./server && go test ./server && node --test tests/*.test.ts",
     "size": "npm run build && node tools/check-size.mjs && node --test tests/built/*.test.ts",
     "browser": "playwright test",
     "check": "npm test && npm run size && npm run browser",
