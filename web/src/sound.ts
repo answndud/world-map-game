@@ -1,8 +1,15 @@
-import { createMusic, type Music } from './music.ts';
+import { createMusic, TRACKS, type Music } from './music.ts';
 
 // 소리는 파일 없이 만든다. 화면을 처음 누른 뒤에만 나므로 처음부터 켜 둔다.
-const LOUD = 0.5; // 배경 음악의 크기. 효과음보다 작아야 한다
+const LOUD = 0.17; // 배경 음악의 크기. 효과음보다 작아야 한다
 let music: Music | null = null, playing = false;
+/** 들어올 때마다 무작위로 한 곡. 바로 전에 나온 곡은 연달아 나오지 않는다 */
+function choose() {
+  const last = Number(localStorage.getItem('track') ?? -1), rest = TRACKS.map((_, k) => k).filter((k) => k !== last);
+  const k = rest[Math.floor(Math.random() * rest.length)]!;
+  localStorage.setItem('track', String(k));
+  return TRACKS[k]!;
+}
 let on = localStorage.getItem('sound') !== 'off', ctx: AudioContext | null = null, out: AudioNode;
 export const soundOn = () => on;
 export function toggleSound() {
@@ -21,7 +28,7 @@ function wake() {
   if (!on || document.hidden || !navigator.userActivation?.hasBeenActive && !ctx) return;
   const c = ready();
   if (music) return;
-  music = createMusic(c, c.destination);
+  music = createMusic(c, c.destination, choose());
   music.fill(c.currentTime + 1);
   music.volume(LOUD, 5);
   music.pulse(playing);

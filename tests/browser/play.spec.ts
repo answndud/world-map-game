@@ -302,10 +302,13 @@ test('소리: 어느 화면에서나 끄고 켤 수 있고, 새로 고쳐도 기
   await page.locator('.side').first().click(); // 꺼 둔 동안에는 효과음도 켜지 않는다
   await page.waitForTimeout(300);
   expect(await state()).toBe('suspended');
+  const track = () => page.evaluate(() => localStorage.getItem('track')), first = await track();
+  expect(['0', '1', '2']).toContain(first);
   await page.reload();
   await page.waitForSelector('canvas.ready');
   await page.getByRole('button', { name: '소리 켜기' }).click();
   await expect.poll(state).toBe('running');
+  expect(await track()).not.toBe(first); // 다시 들어오면 다른 곡이 나온다
   await expect(page.getByRole('button', { name: '소리 끄기' })).toBeVisible();
 });
 
