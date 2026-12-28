@@ -38,6 +38,8 @@ function named(text: string) {
   };
   return countries.filter((c) => [c.name, c.nameEn, c.iso3, c.capital, c.capitalEn].some(whole));
 }
+/** 틀렸다는 응답에서 고른 나라 말고 다른 나라를 가리키는 말. 고른 이름은 먼저 지운다: "말레이시아"에는 몰디브의 수도 "말레"가 들어 있다 */
+const leaked = (v: Pick<Verdict, 'name'>) => named(JSON.stringify(v).replaceAll(v.name!, ''));
 const numbers = (text: string) => [...text.matchAll(/(?<!\d)\d{1,3}(?!\d)/g)].map((m) => Number(m[0])).filter((n) => n >= 1 && n <= 194);
 
 test('화면 파일 어디에도 나라 이름 목록이나 문제 그림이 없다', async () => {
@@ -103,7 +105,7 @@ test(`자동 플레이어가 ${QUESTIONS}문제를 풀어도 찍은 것보다 �
       state = after;
       if (verdict.result === 'wrong') {
         assert.equal(verdict.countries, undefined);
-        if (q.kind !== 'population') assert.deepEqual(named(JSON.stringify(verdict)).filter((c) => c.name !== verdict.name && !verdict.name!.includes(c.name)), []);
+        if (q.kind !== 'population') assert.deepEqual(leaked(verdict), []);
       } else truth = verdict.countries!.map((c) => c.id);
     }
     assert.ok(truth, `세 번 안에 끝나야 한다: ${q.kind}`);
@@ -123,4 +125,7 @@ test('이 플레이어는 정답이 새면 알아챈다', () => {
   assert.deepEqual(named('{"image":"/flags/BRA.webp"}').map((c) => c.iso3), ['BRA']);
   assert.deepEqual(named('x-name: Egypt').map((c) => c.iso3), ['EGY']);
   assert.deepEqual(numbers('{"answer":94}'), [94]);
+  for (const name of ['말레이시아', '인도네시아', '기니비사우', '적도 기니']) assert.deepEqual(leaked({ name }), [], name);
+  const bad = { name: '인도네시아', answer: '인도' };
+  assert.deepEqual(leaked(bad).map((c) => c.iso3), ['IND']);
 });
