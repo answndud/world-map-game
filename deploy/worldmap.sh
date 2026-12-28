@@ -57,7 +57,7 @@ case "${1:-}" in
     mkdir -p data
     docker build -q -t "worldmap:$2" -f Dockerfile incoming >/dev/null
     switch "$2"
-    docker image ls worldmap --format '{{.Tag}}' | grep -vxF -e "$2" -e "$(cat previous 2>/dev/null || echo "$2")" | sed 's/^/worldmap:/' | xargs -r docker image rm >/dev/null ;;
+    docker image ls worldmap --format '{{.Tag}}' | awk -v now="$2" -v old="$(cat previous 2>/dev/null || true)" '$0 != now && $0 != old { print "worldmap:" $0 }' | xargs -r docker image rm >/dev/null ;;
   rollback) [ -s previous ] || die "이전 버전이 없다"; switch "$(cat previous)" ;;
   backup) backup ;;
   check) check "${2:-}" ;;
