@@ -93,7 +93,10 @@ export class Globe {
     this.filter(gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
   }
 
+  private pickedIds = new Float32Array(4);
   setPicked(areas: Area[]) {
+    this.pickedIds.fill(0);
+    areas.slice(0, 4).forEach((a, k) => { this.pickedIds[k] = a.i; });
     this.fill(this.picked, segments(areas.flatMap(outline).map((points) => ({ points }))));
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.mark.buf);
     this.gl.bufferData(this.gl.ARRAY_BUFFER, dotData(areas), this.gl.STATIC_DRAW);
@@ -129,12 +132,14 @@ export class Globe {
     this.bind(this.main, 'uGlow1', 4, T0.t);
     this.bind(this.main, 'uGlow2', 5, T2.t);
     gl.uniform2f(this.main.u('uRes'), this.w, this.h);
+    gl.uniform4fv(this.main.u('uPick'), this.pickedIds);
+    gl.uniform1f(this.main.u('uPicked'), fx.picked);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     const zoom = Math.min(1, Math.max(0, Math.log2(view.R / 300) / 3));
-    this.drawLines(view.R > 900 ? this.near : this.far, view, 1, [0.42, 0.6, 0.95, 0.15 + zoom * 0.13]);
+    this.drawLines(view.R > 900 ? this.near : this.far, view, 1, [0.42, 0.6, 0.95, 0.24 + zoom * 0.18]);
     if (fx.picked > 0) {
       this.drawLines(this.picked, view, 7, [0.2, 0.42, 0.95, 0.16 * fx.picked]);
       this.drawLines(this.picked, view, 1.5, [0.62, 0.8, 1, 0.9 * fx.picked]);

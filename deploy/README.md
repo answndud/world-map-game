@@ -21,7 +21,7 @@
 3. 터널에 VPC Service를 만들고, 나온 ID를 `edge/gate/wrangler.jsonc` 의 `service_id` 에 적는다.
    `npx wrangler@4.177.0 vpc service create worldmapgame --type http --tunnel-id 터널ID --hostname game.internal --http-port 8080`
 4. `cd edge/gate && npx wrangler@4.177.0 deploy`
-5. `npx wrangler@4.177.0 pages project create worldmapgame --production-branch main` 하고 아래처럼 화면을 올린다.
+5. `cd edge/site && npx wrangler@4.177.0 pages project create worldmapgame --production-branch main` 하고 (저장소 맨 위에서 하면 Pages가 아닌 Workers로 만들려다 실패한다) 아래처럼 화면을 올린다.
 6. 매일 새벽 4시 20분(한국 시간)의 백업을 crontab에 더한다. VPS의 시간대가 베를린일 때:
    `20 20 * * * $HOME/worldmap/worldmap.sh backup >> $HOME/worldmap/backup.log 2>&1`
 

@@ -64,7 +64,16 @@ void main(){
 }`;
 
 export const MAIN = COMMON + `
-uniform sampler2D uLand, uGlow1, uGlow2; uniform vec2 uRes;
+uniform sampler2D uLand, uGlow1, uGlow2; uniform vec2 uRes; uniform vec4 uPick; uniform float uPicked;
+// 고른 나라가 이 점을 덮은 정도
+float pickedAt(vec2 uv){
+  vec2 t = uv*vec2(4096.,2048.)-.5, f = fract(t); ivec2 b = ivec2(floor(t)); float s = 0.;
+  for(int j=0;j<2;j++) for(int i=0;i<2;i++){
+    float id = floor(texelFetch(uIds,ivec2((b.x+i+4096)%4096, clamp(b.y+j,0,2047)),0).r*255.+.5);
+    if(id>0. && any(equal(vec4(id),uPick))) s += (i==0?1.-f.x:f.x)*(j==0?1.-f.y:f.y);
+  }
+  return s;
+}
 void main(){
   vec2 q = (gl_FragCoord.xy-uC)/uF; float rim = 1./sqrt(uD*uD-1.), r = length(q)/rim;
   vec2 s = gl_FragCoord.xy/uRes;
@@ -83,8 +92,9 @@ void main(){
     land = mix(land, .56, clamp(-ll*.45-.2,0.,.85)); // 그림보다 크게 확대하면 음영을 걷어 낸다
     float moon = .62 + .38*dot(p, normalize(vec3(-.5,.62,.6)));
     vec3 sea = mix(vec3(.0010,.0022,.0056), vec3(.0024,.0052,.0125), moon);
-    vec3 ground = vec3(.0118,.0205,.0375)*(.30+land*1.15);
+    vec3 ground = vec3(.0165,.0285,.0510)*(.30+land*1.15);
     c = mix(sea, ground*(.55+.6*moon), edge);
+    if(uPicked>0.) c += vec3(.022,.060,.150)*pickedAt(uv)*uPicked;
     c *= mix(.45,1.,smoothstep(0.,.55,ndv));
     for(int k=0;k<4;k++) if(uWaveP[k].z>0.){
       float d = acos(clamp(dot(w,uWave[k].xyz),-1.,1.)) - uWave[k].w, wd = uWaveP[k].w;

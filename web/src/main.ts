@@ -1,5 +1,5 @@
 import { Globe, type Wave } from './globe.ts';
-import { answer, begin, myGlobe, Refused, type Hint, type Lit, type Named, type State, type Verdict } from './api.ts';
+import { answer, begin, myGlobe, Refused, TEST, type Hint, type Lit, type Named, type Question, type State, type Verdict } from './api.ts';
 import { share, summary } from './share.ts';
 import { play as sound, soundOn, toggleSound } from './sound.ts';
 import { clampLat, frame as frameOf, groupView, MAX_R, project, RAD, toLonLat, toVec, unproject, wrapLon, type Vec3, type View } from './view.ts';
@@ -7,7 +7,7 @@ import { decode, extent, MOUSE_RADIUS, outline, resolveTap, TOUCH_RADIUS, type B
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const canvas = $<HTMLCanvasElement>('globe'), ask = $('ask'), note = $('note'), nameTag = $('name'), progress = $('progress'), reticle = $('reticle');
-const picture = $<HTMLImageElement>('picture'), tagBox = $('tags'), actions = $('actions');
+const picture = $<HTMLImageElement>('picture'), tagBox = $('tags'), actions = $('actions'), shade = $('shade');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 const HOME = 94; // 대한민국은 처음부터 켜져 있다: 불빛이 무엇인지 말없이 보여 주는 예시
@@ -44,6 +44,7 @@ function tick(now: number) {
   if (dirty) {
     dirty = false;
     globe.draw(view, waves, fx);
+    shade.style.opacity = String(Math.min(1, Math.max(picture.hidden ? 0 : 0.7, (view.R / baseR - 1.05) * 3))); // 확대하거나 그림이 있으면 땅과 글자가 겹친다
     placeName();
     placeTags();
     drawn++;
@@ -54,7 +55,7 @@ let drawn = 0;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 let flight: Animation | null = null, turning: Animation | null = null;
-let guide: Animation | null = null; // 네 나라를 보여 주러 가는 이동. 도중에 멈추면 이름표가 화면 밖에 남으므로 끝까지 간다
+let guide: Animation | null = null; // 새 문제의 자리로 가는 이동. 도중에 멈추면 확대된 채 남거나 이름표가 화면 밖에 남으므로 끝까지 간다
 const guiding = () => guide !== null && guide === flight;
 function stopFlight() {
   for (const a of [flight, turning]) if (a) animations.delete(a);
@@ -96,8 +97,8 @@ function zoomAt(x: number, y: number, factor: number) {
 }
 
 // ── 놀이 ────────────────────────────────────────────────
-type Mode = 'daily' | 'endless' | 'mine';
-let mode: Mode = 'daily', play: State | null = null, visit = 0; // visit: 화면을 옮기면 앞 화면의 연출이 이어지지 않게 한다
+type Mode = 'home' | 'daily' | 'endless' | 'mine' | Question['kind']; // 문제 종류면 그 종류만 끝없이 푼다
+let mode: Mode = 'home', play: State | null = null, visit = 0; // visit: 화면을 옮기면 앞 화면의 연출이 이어지지 않게 한다
 let selected: number | undefined, order: number[] = [], busy = true, everPicked = false;
 let tag: Vec3 | null = null, tagTop: Vec3 | null = null;
 let names = new Map<number, string>(); // 이미 켠 나라의 이름
@@ -133,7 +134,7 @@ function outlineAll(ids: number[]) {
 const alreadyWrong = (guess: number[]) => play!.question!.wrong.some((w) => String(w.guess) === String(guess));
 
 function onTap(x: number, y: number, radius: number) {
-  const q = play?.question, browsing = mode === 'mine' || play?.done;
+  const q = play?.question, browsing = mode === 'mine' || mode === 'home' || play?.done;
   if (busy) return;
   if (!browsing && q?.kind === 'population') return onOrderTap(x, y, radius);
   const tap = resolveTap(world, view, x, y, radius, selected);
@@ -305,7 +306,8 @@ function showWrong(v: Verdict) {
 /** 그 나라가 화면에 알맞게 들어오는 크기 */
 function frameR(i: number) {
   const a = world.byId.get(i)!;
-  return Math.min(MAX_R * 0.5, Math.max(baseR, (Math.min(width, height) * 0.22) / Math.max(a.size, 0.004)));
+  // 너무 크게 확대하면 어디인지 알 수 없으므로 이웃 나라가 함께 보이는 데까지만 간다
+  return Math.min(baseR * 3.2, Math.max(baseR, (Math.min(width, height) * 0.22) / Math.max(a.size, 0.004)));
 }
 
 function light(i: number, at: Vec3, level: number, delay = 0) {
@@ -378,7 +380,7 @@ function placeTags() {
   }
 }
 
-const batchNo = (no: number) => (mode === 'endless' ? (no - 1) % 5 : no - 1);
+const batchNo = (no: number) => (play?.kind === 'endless' ? (no - 1) % 5 : no - 1);
 function mark(no: number, level: number) {
   const li = progress.children[batchNo(no)] as HTMLElement;
   li.className = level ? 'lit' : 'dark';
@@ -429,7 +431,7 @@ function next() {
     const { lon, lat, R } = groupView(width, height, q.choices.map((c) => world.byId.get(c.id)!.center));
     flyTo({ lon, lat, R }, 1500);
     guide = flight;
-  } else if (view.R > baseR * 1.15) flyTo({ R: baseR }, 1200);
+  } else if (view.R > baseR * 1.15) { flyTo({ R: baseR }, 1000); guide = flight; }
   const last = q.wrong.at(-1);
   if (last) showWrong(last);
 }
@@ -448,6 +450,7 @@ function finish() {
   buttons([
     ['공유하기', () => void share(play!).then((said) => { note.textContent = said || note.textContent; })],
     ['내 지구', () => go('mine')],
+    ['다른 게임', () => go('home')],
     ...(play!.today ? [] : [['오늘의 지구', () => { sessionStorage.clear(); void open('daily'); }] as Button]),
   ]);
   showAround(play!.results.filter((r) => r.level).flatMap((r) => r.countries.map((c) => c.id)));
@@ -470,20 +473,23 @@ function showAround(ids: number[]) {
   });
 }
 
-type Button = [string, () => void];
+type Button = [string, () => void, string?]; // 글자, 할 일, 작은 설명
 function buttons(list: Button[]) {
-  actions.replaceChildren(...list.map(([text, act]) => {
+  actions.className = '';
+  actions.replaceChildren(...list.map(([text, act, about]) => {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = text;
+    if (about) { const small = document.createElement('small'); small.textContent = about; b.append(small); }
     b.addEventListener('click', act);
     return b;
   }));
 }
 const soundButton = (): Button => [soundOn() ? '소리 끄기' : '소리 켜기', () => { toggleSound(); const b = actions.lastElementChild!; b.textContent = soundOn() ? '소리 끄기' : '소리 켜기'; }];
 
-const go = (to: Mode) => { location.hash = to === 'daily' ? '' : to; };
+const go = (to: Mode) => { location.hash = to; };
 addEventListener('hashchange', () => void open(where()));
-const where = (): Mode => (location.hash === '#mine' ? 'mine' : location.hash === '#endless' ? 'endless' : 'daily');
+const modes: Mode[] = ['home', 'daily', 'endless', 'mine', 'name', 'flag', 'capital', 'light', 'population'];
+const where = (): Mode => modes.find((m) => location.hash === `#${m}`) ?? (TEST ? 'daily' : 'home');
 
 /** 화면을 옮긴다. 서버에 닿지 않으면 닿을 때까지 다시 묻는다 */
 async function open(to: Mode) {
@@ -496,10 +502,11 @@ async function open(to: Mode) {
   select(undefined);
   showTags([]);
   nameTag.classList.remove('show');
+  if (to === 'home') return showHome(here);
   let mine: Lit[] | undefined, total = 0, state: State | null = null;
   for (;;) {
     try {
-      const [a, b] = await Promise.all([to === 'mine' ? null : begin(to), to === 'daily' ? null : myGlobe()]);
+      const [a, b] = await Promise.all([to === 'mine' ? null : to === 'daily' || to === 'endless' ? begin(to) : begin('endless', to), to === 'daily' ? null : myGlobe()]);
       state = a; mine = b?.lit; total = b?.total ?? 0;
       break;
     } catch (error) {
@@ -517,7 +524,32 @@ async function open(to: Mode) {
     return;
   }
   next();
-  if (to === 'endless') buttons([['그만하기', () => go('mine')]]);
+  if (play!.done) return;
+  buttons([['그만하기', () => go('home')]]);
+  actions.className = 'corner';
+}
+
+/** 처음 화면. 무엇을 풀지 고른다 */
+function showHome(here: number) {
+  play = null;
+  busy = false;
+  document.body.dataset.kind = '';
+  if (fx.hint) fadeTo('hint', 0, 200);
+  picture.hidden = true;
+  drawProgress(null);
+  relight();
+  ask.textContent = '어떤 게임을 할까요?';
+  note.textContent = '맞히면 그 나라에 불이 켜져요.';
+  buttons([
+    ['오늘의 지구', () => go('daily'), '매일 새로운 다섯 문제'], ['나라 찾기', () => go('name'), '이름을 보고 찾기'],
+    ['국기 맞히기', () => go('flag'), '국기를 보고 찾기'], ['수도 맞히기', () => go('capital'), '수도를 보고 찾기'],
+    ['불빛 맞히기', () => go('light'), '밤 불빛을 보고 찾기'], ['인구 순서', () => go('population'), '네 나라를 많은 순서로'],
+    ['모두 섞기', () => go('endless'), '다섯 가지를 끝없이'], ['내 지구', () => go('mine'), '지금까지 켠 나라'],
+  ]);
+  actions.className = 'menu';
+  showAround([HOME]);
+  // 전에 켠 나라가 있으면 켠다. 서버가 늦거나 닿지 않아도 게임은 고를 수 있다
+  void myGlobe().then(({ lit: mine }) => { if (here === visit) relight(mine); }, console.error);
 }
 
 function showMine(mine: Lit[], total: number) {
@@ -528,7 +560,7 @@ function showMine(mine: Lit[], total: number) {
   drawProgress(null);
   ask.textContent = mine.length === total ? '온 지구에 불이 켜졌어요' : `${total}개국 가운데 ${mine.length}곳이 켜져 있어요`;
   note.textContent = mine.length > 1 ? '켜진 나라를 누르면 이름이 보여요.' : '문제를 맞히면 이 지구에 불빛이 쌓여요.';
-  buttons([['밤새 켜기', () => go('endless')], ['오늘의 지구', () => go('daily')], soundButton()]);
+  buttons([['게임 고르기', () => go('home')], soundButton()]);
   showAround(mine.map((c) => c.id));
 }
 

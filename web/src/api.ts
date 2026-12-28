@@ -42,12 +42,12 @@ async function request<T>(url: string, body?: unknown): Promise<T> {
   }
 }
 
-const TEST = import.meta.env.MODE === 'test' ? new URLSearchParams(location.search).get('q') ?? '' : '';
+export const TEST = import.meta.env.MODE === 'test' ? new URLSearchParams(location.search).get('q') ?? '' : '';
 const memory = (kind: Kind) => `play:${kind}:${TEST}`; // 자정이 지난 뒤 새로 고쳐도 풀던 판을 잇는다
 
-export async function begin(kind: Kind): Promise<State> {
+export async function begin(kind: Kind, topic: Question['kind'] | '' = ''): Promise<State> {
   const resume = sessionStorage.getItem(memory(kind)) ?? '';
-  const ask = () => request<State>('/api/plays', { kind, resume, test: kind === 'daily' ? TEST : '' });
+  const ask = () => request<State>('/api/plays', { kind, topic, resume, test: kind === 'daily' ? TEST : '' });
   // 처음 온 사람이 탭 두 개를 함께 열면 쿠키를 받기 전이라 서로 다른 참가자가 된다. 탭끼리 차례를 지킨다.
   const state = await (navigator.locks ? navigator.locks.request('begin', ask) : ask());
   sessionStorage.setItem(memory(kind), state.id);

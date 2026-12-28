@@ -143,10 +143,10 @@ func (p *picker) daily(used map[int]bool, recent [][]int) []Question {
 	return append(out, p.group(today, recent))
 }
 
-// endless 는 밤새 켜기의 다음 문제를 뽑는다. 아직 켜지 않은 나라를 먼저 내고, 많이 켤수록 어려워진다.
-func (p *picker) endless(last string, skip map[int]bool, recent [][]int, lit map[int]bool) Question {
-	kind := last
-	for kind == last {
+// endless 는 밤새 켜기의 다음 문제를 뽑는다. topic 이 있으면 그 종류만 낸다. 아직 켜지 않은 나라를 먼저 내고, 많이 켤수록 어려워진다.
+func (p *picker) endless(topic, last string, skip map[int]bool, recent [][]int, lit map[int]bool) Question {
+	kind := topic
+	for kind == "" || topic == "" && kind == last {
 		kind = []string{kindName, kindName, kindFlag, kindFlag, kindCapital, kindCapital, kindLight, kindPopulation}[p.r.IntN(8)]
 	}
 	if kind == kindPopulation {

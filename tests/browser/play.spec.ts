@@ -227,11 +227,60 @@ test('인구 문제: 이름표가 다시 그려지기 전에 눌러도 지금 �
   await expect(page.locator(globe)).toHaveAttribute('data-order', String(by('JPN').id));
 });
 
+test('처음에 게임을 고르고, 고른 종류만 나오고, 그만두면 다시 고른다', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?coarse=0.2');
+  await page.waitForSelector('canvas.ready');
+  await expect(page.locator('#ask')).toHaveText('어떤 게임을 할까요?');
+  await expect(page.locator('#progress li')).toHaveCount(0);
+  const { width, height } = page.viewportSize()!, header = (await page.locator('header').boundingBox())!;
+  for (const b of await page.locator('#actions button').all()) {
+    const r = (await b.boundingBox())!;
+    expect(r.x >= 0 && r.x + r.width <= width && r.y > header.y + header.height && r.y + r.height <= height).toBe(true);
+  }
+  for (const [name, kind] of [['나라 찾기', 'name'], ['국기 맞히기', 'flag'], ['수도 맞히기', 'capital'], ['불빛 맞히기', 'light'], ['인구 순서', 'population']] as const) {
+    await page.getByRole('button', { name }).click();
+    await expect(page.locator('body')).toHaveAttribute('data-kind', kind);
+    await expect(page.locator('#progress li')).toHaveCount(5);
+    await page.getByRole('button', { name: '그만하기' }).click();
+    await expect(page.locator('#ask')).toHaveText('어떤 게임을 할까요?');
+  }
+  await page.getByRole('button', { name: '오늘의 지구' }).click();
+  await expect(page.locator('body')).toHaveAttribute('data-kind', 'name');
+  await page.goBack();
+  await expect(page.locator('#ask')).toHaveText('어떤 게임을 할까요?');
+});
+
+test('정답을 크게 보여 준 뒤 물러나는 동안 눌러도 확대된 채 멈추지 않는다', async ({ page }) => {
+  await open(page, 'CHE,KOR', false);
+  for (const [n, iso] of ['ESP', 'ITA', 'POL'].entries()) {
+    await pick(page, by(iso));
+    const at = await page.evaluate((i) => window.wm.at(i), by(iso).id);
+    await press(page, at![0], at![1]);
+    await expect(page.locator('#note')).toContainText(['두 번 남았어요', '한 번 남았어요', '정답은 여기예요'][n]!);
+  }
+  const { width, height } = page.viewportSize()!;
+  const flying = await page.evaluate(([x, y]) => new Promise<boolean>((done) => {
+    const canvas = document.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    const look = () => {
+      if (!document.querySelector('#ask')!.textContent!.includes('대한민국')) return void requestAnimationFrame(look);
+      const now = window.wm.flying();
+      for (const type of ['pointerdown', 'pointerup']) canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x!, clientY: y!, bubbles: true }));
+      done(now);
+    };
+    look();
+  }), [width / 2, height / 2]);
+  expect(flying).toBe(true);
+  await idle(page);
+  expect(await page.evaluate(() => window.wm.view.R / window.wm.home())).toBeLessThan(1.05);
+});
+
 test('처음 온 사람이 탭 두 개를 함께 열어도 한 사람이다', async ({ context }) => {
   const tabs = await Promise.all([context.newPage(), context.newPage()]);
   // 쿠키가 늦게 도착하는 동안 다른 탭도 시작하게 한다
   await context.route('**/api/plays', async (route) => { const response = await route.fetch(); await new Promise((r) => setTimeout(r, 400)); await route.fulfill({ response }); });
-  await Promise.all(tabs.map((t) => t.goto('/?coarse=0.2')));
+  await Promise.all(tabs.map((t) => t.goto('/?coarse=0.2#daily')));
   const ids = await Promise.all(tabs.map(async (t) => { await t.waitForSelector('#progress li'); return t.evaluate(() => sessionStorage.getItem('play:daily:')); }));
   expect(ids[0]).toBeTruthy();
   expect(ids[1]).toBe(ids[0]);

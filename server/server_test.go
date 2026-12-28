@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -537,6 +539,64 @@ func TestEndless(t *testing.T) {
 	_, body, _ := b.get("/api/globe")
 	if n := strings.Count(body, `"level"`); n < 150 {
 		t.Fatalf("220문제를 맞혔는데 켜진 나라가 %d곳", n)
+	}
+}
+
+// 종류를 고르면 그 종류만 나온다. 종류를 바꾸면 새 다섯 문제가 시작되고, 버린 문제에 늦게 답해도 시도를 쓰지 않는다.
+func TestTopics(t *testing.T) {
+	w := newWorld(t, false)
+	b := w.browser()
+	stale := b.start(Start{Kind: endless})
+	for _, topic := range dailyKinds {
+		s := b.start(Start{Kind: endless, Topic: topic})
+		if len(s.Results) != 0 || s.Question.No%batch != 1 {
+			t.Fatalf("%s 가 새 다섯 문제로 시작하지 않는다: %+v", topic, s)
+		}
+		var late struct{ Error string }
+		status, body := b.send(stale, w.answer(s), rand.Text())
+		if json.Unmarshal([]byte(body), &late); status != 409 || late.Error != "conflict" {
+			t.Fatalf("버린 문제의 답을 받았다: %d %s", status, body)
+		}
+		for i := range 58 {
+			if s.Question.Kind != topic || len(s.Results) != i%batch {
+				t.Fatalf("%s 의 %d번째: %+v", topic, i+1, s.Question)
+			}
+			s = b.must(s, w.answer(s)).State
+		}
+		if again := b.start(Start{Kind: endless, Topic: topic}); again.Question.No != s.Question.No || len(again.Results) != len(s.Results) {
+			t.Fatalf("%s 가 이어지지 않는다", topic)
+		}
+		stale = s
+	}
+	for _, bad := range []Start{{Kind: daily, Topic: kindFlag}, {Kind: endless, Topic: "answer"}} {
+		if _, _, err := w.game.start(t.Context(), "", bad, func() bool { return true }); !errors.Is(err, errInvalid) {
+			t.Fatalf("%+v 를 받았다: %v", bad, err)
+		}
+	}
+}
+
+// 종류를 고르는 게임이 생기기 전에 만든 DB도 기록을 잃지 않고 이어 쓴다.
+func TestOldDatabase(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "old.sqlite")
+	old, err := sql.Open("sqlite", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := regexp.MustCompile(`(?m)^  topic .*\n`).ReplaceAllString(schema, "")
+	if _, err := old.Exec(before + `INSERT INTO player VALUES (1, x'00', 0); INSERT INTO play VALUES ('a', 1, 'endless', '2026-12-28', 0, NULL, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	for range 2 { // 다시 켜도 같다
+		db, err := openDB(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		topic := "?"
+		if err := db.QueryRow(`SELECT topic FROM play WHERE id = 'a'`).Scan(&topic); err != nil || topic != "" {
+			t.Fatal(topic, err)
+		}
+		db.Close()
 	}
 }
 

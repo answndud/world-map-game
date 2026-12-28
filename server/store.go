@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS play (
   kind TEXT NOT NULL CHECK (kind IN ('daily', 'endless')),
   date TEXT NOT NULL,
   done INTEGER NOT NULL DEFAULT 0,
+  topic TEXT NOT NULL DEFAULT '', -- 밤새 켜기에서 한 종류만 풀고 있으면 그 종류
   share TEXT UNIQUE,
   created_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
@@ -67,7 +68,21 @@ func openDB(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := write(context.Background(), db, addTopic); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return db, nil
+}
+
+// addTopic 은 종류를 고르는 게임이 생기기 전에 만든 DB에 열을 더한다. 기록은 그대로다.
+func addTopic(tx *sql.Tx) error {
+	var has bool
+	err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM pragma_table_info('play') WHERE name = 'topic')`).Scan(&has)
+	if err == nil && !has {
+		_, err = tx.Exec(`ALTER TABLE play ADD COLUMN topic TEXT NOT NULL DEFAULT ''`)
+	}
+	return err
 }
 
 // write 는 상태 확인부터 저장까지를 BEGIN IMMEDIATE 하나로 묶는다. 다른 쓰기는 끝날 때까지 기다린다.
