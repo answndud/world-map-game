@@ -23,6 +23,7 @@ type Server struct {
 	origin string          // 공개 주소. 비어 있으면 요청에서 알아낸다
 	test   bool            // 문제를 정해 주는 검사용 기능을 켠다
 	card   *cardMaker
+	gate   *limiter
 }
 
 func (s *Server) handler() http.Handler {
@@ -80,7 +81,7 @@ func refuse(w http.ResponseWriter, err error, state *State) {
 	for _, known := range []struct {
 		err    error
 		status int
-	}{{errNoPlay, 404}, {errExpired, 410}, {errConflict, 409}, {errRepeated, 422}, {errInvalid, 400}} {
+	}{{errNoPlay, 404}, {errExpired, 410}, {errConflict, 409}, {errRepeated, 422}, {errInvalid, 400}, {errCrowded, 429}} {
 		if errors.Is(err, known.err) {
 			reply(w, known.status, toJSON(refusal{known.err.Error(), state}))
 			return
@@ -112,7 +113,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		req.Test = ""
 	}
 	tok := token(r)
-	state, fresh, err := s.game.start(r.Context(), tok, req)
+	state, fresh, err := s.game.start(r.Context(), tok, req, func() bool { return s.test || s.gate.allow(source(r)) })
 	if err != nil {
 		refuse(w, err, nil)
 		return
@@ -228,7 +229,8 @@ func (s *Server) static(w http.ResponseWriter, r *http.Request) {
 	h.Set("Content-Type", f.kind)
 	h.Set("ETag", f.etag)
 	h.Set("Vary", "Accept-Encoding")
-	h.Set("Cache-Control", "public, max-age=86400")
+	// 지도와 글꼴은 이름이 그대로라 쓸 때마다 바뀌었는지 묻는다. 새 버전을 올린 뒤 옛 지도와 새 코드가 섞이지 않게 한다.
+	h.Set("Cache-Control", "no-cache")
 	if strings.HasPrefix(name, "/assets/") {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	}

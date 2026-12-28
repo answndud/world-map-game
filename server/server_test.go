@@ -526,6 +526,9 @@ func TestEndless(t *testing.T) {
 		seen[toJSON(right)] = i
 		s = b.must(s, right).State
 	}
+	if n := w.count(`SELECT count(*) FROM question`); n > recent+batch+2 {
+		t.Fatalf("220문제를 푼 뒤 기록이 %d개 남았다. 계속 커지면 안 된다", n)
+	}
 	if again := b.start(Start{Kind: endless}); again.ID != s.ID || again.Question.No != 221 {
 		t.Fatal("이어지지 않는다")
 	}
@@ -591,6 +594,80 @@ func TestYearOfDailyQuestions(t *testing.T) {
 		if err := os.WriteFile(out, []byte(toJSON(population)), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+// 쿠키를 버리며 참가자를 끝없이 만들 수 없고, 그동안 이미 참가한 사람과 다른 주소의 사람은 그대로 놀 수 있다.
+func TestNewcomersAreLimited(t *testing.T) {
+	w := newWorld(t, false)
+	arrive := func(from string) int {
+		r, _ := http.NewRequest("POST", w.url+"/api/plays", strings.NewReader(`{"kind":"daily"}`))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Forwarded-For", from)
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
+	me := w.browser()
+	s := me.start(Start{})
+	codes := map[int]int{}
+	var mu sync.Mutex
+	together(newcomers+20, func(i int) {
+		// 앞쪽 값은 보낸 사람이 지어낼 수 있다
+		code := arrive(fmt.Sprintf("10.0.0.%d, 203.0.113.9", i))
+		mu.Lock()
+		codes[code]++
+		mu.Unlock()
+	})
+	if codes[200] != newcomers || codes[429] != 20 {
+		t.Fatalf("%v", codes)
+	}
+	if n := w.count(`SELECT count(*) FROM player`); n != newcomers+1 {
+		t.Fatalf("참가자 %d명", n)
+	}
+	if me.start(Start{}).ID != s.ID || arrive("198.51.100.7") != 200 {
+		t.Fatal("다른 사람까지 막았다")
+	}
+	w.at("2027-01-04 12:00:10")
+	if arrive("203.0.113.9") != 200 || arrive("203.0.113.9") != 429 {
+		t.Fatal("10초에 한 명씩 다시 받아야 한다")
+	}
+	for from, want := range map[string]string{"2001:db8:1:2:3::4": "2001:db8:1:2::/64", "::ffff:192.0.2.1": "192.0.2.1", "엉터리": "127.0.0.1"} {
+		r := &http.Request{RemoteAddr: "127.0.0.1:5000", Header: http.Header{"X-Forwarded-For": {from}}}
+		if got := source(r); got != want {
+			t.Fatalf("%s: %s", from, got)
+		}
+	}
+	if got := source(&http.Request{RemoteAddr: "192.0.2.8:5000", Header: http.Header{"X-Forwarded-For": {"1.1.1.1"}}}); got != "192.0.2.8" {
+		t.Fatalf("Caddy를 거치지 않은 요청의 머리말을 믿었다: %s", got)
+	}
+}
+
+// 이름이 그대로인 지도 파일은 매번 확인받고, 바뀌지 않았으면 다시 받지 않는다.
+func TestMapIsCheckedEveryTime(t *testing.T) {
+	w := newWorld(t, false)
+	s, err := newServer(w.game, "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.files = map[string]file{"/map/ids.png": {body: []byte("지도"), kind: "image/png", etag: `"a"`}, "/assets/index-x.js": {body: []byte("코드"), kind: "text/javascript", etag: `"b"`}}
+	get := func(path, etag string) *httptest.ResponseRecorder {
+		r, out := httptest.NewRequest("GET", path, nil), httptest.NewRecorder()
+		r.Header.Set("If-None-Match", etag)
+		s.handler().ServeHTTP(out, r)
+		return out
+	}
+	if r := get("/map/ids.png", ""); r.Code != 200 || r.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatal(r.Code, r.Header())
+	}
+	if r := get("/map/ids.png", `"a"`); r.Code != 304 || r.Body.Len() != 0 {
+		t.Fatal(r.Code)
+	}
+	if r := get("/assets/index-x.js", ""); !strings.Contains(r.Header().Get("Cache-Control"), "immutable") {
+		t.Fatal(r.Header())
 	}
 }
 

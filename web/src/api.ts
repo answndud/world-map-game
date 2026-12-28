@@ -54,12 +54,17 @@ export async function begin(kind: Kind): Promise<State> {
   return state;
 }
 
-let pending = { about: '', key: '' };
+let pending = { about: '', key: '' }, lost = ''; // lost: 답을 보냈지만 결과를 듣지 못한 차례
 export async function answer(play: State, guess: number[]): Promise<{ verdict: Verdict; state: State }> {
-  const { no, attempt } = play.question!, about = `${play.id}/${no}/${attempt}/${guess}`;
+  const { no, attempt } = play.question!, turn = `${play.id}/${no}/${attempt}`, about = `${turn}/${guess}`;
   // 응답을 끝내 못 받고 다시 누른 답이면 앞의 키를 그대로 쓴다
   if (pending.about !== about) pending = { about, key: crypto.getRandomValues(new Uint32Array(4)).join('-') };
-  return request(`/api/plays/${play.id}/attempts`, { no, attempt, key: pending.key, answer: guess });
+  try { return await request(`/api/plays/${play.id}/attempts`, { no, attempt, key: pending.key, answer: guess }); } catch (error) {
+    if (!(error instanceof Refused)) lost = turn;
+    // 그 답이 사실은 닿아 있었다. 다른 창이 답한 것이 아니다
+    else if (error.reason === 'conflict' && lost === turn) throw new Refused('late', error.state);
+    throw error;
+  }
 }
 
 export const myGlobe = () => request<{ lit: Lit[]; total: number }>('/api/globe');

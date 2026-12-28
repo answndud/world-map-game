@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const people = Number(process.argv[2] ?? 20), url = 'http://127.0.0.1:5198', times = { 시작: [], 답: [], 그림: [] };
-const server = spawn('bin/worldmap', ['-addr', '127.0.0.1:5198', '-db', join(mkdtempSync(join(tmpdir(), 'wm-')), 'load.sqlite')], { stdio: 'ignore' });
+const server = spawn('bin/worldmap', ['-addr', '127.0.0.1:5198', '-db', join(mkdtempSync(join(tmpdir(), 'wm-')), 'load.sqlite'), '-newcomers', '0'], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 const end = Date.now() + 10_000;
 let n = 0;

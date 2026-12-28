@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node
 import sharp from 'sharp';
 import { corrections, disputed, mapCodeToIso, noCapitalQuiz, noFlagQuiz, notDisputed } from './corrections.mjs';
 import { difficulty } from './difficulty.mjs';
+import { lightAmount, MIN_LIGHT } from './light-spread.mjs';
 
 const RAW = 'data/raw', TMP = `${RAW}/tmp`, OUT = 'web/public/map';
 sharp.cache(false);
@@ -168,7 +169,7 @@ const mainland = world.filter((f) => byIso.has(f.properties.c)).map((f) => {
   return { ...f, geometry: { type: 'MultiPolygon', coordinates: kept.map((q) => q.poly) } };
 });
 const idHi = rasterize(mainland, LW, LH, idOf);
-const lit = new Map();
+const lit = new Set(); // 불빛 문제로 낼 수 있는 나라
 // 나라마다 밝은 픽셀이 어느 열과 행에 몇 개 있는지 한 번에 센다
 const colsOf = Array.from({ length: 195 }, () => new Uint32Array(LW)), rowsOf = Array.from({ length: 195 }, () => new Uint32Array(LH));
 for (let y = 0, k = 0; y < LH; y++) for (let x = 0; x < LW; x++, k++)
@@ -181,7 +182,6 @@ for (const f of mainland) {
   const shift = wrap ? LW / 2 : 0; // 이 열을 0으로 본다
   const rows = rowsOf[c.id], cols = colsOf[c.id].map((_, x, a) => a[(x - shift + LW) % LW]);
   const bright = rows.reduce((s, n) => s + n, 0);
-  lit.set(c.iso3, bright);
   if (bright < 60) continue;
   const span = (h) => { // 멀리 떨어진 작은 불빛 0.5%는 범위를 정할 때 무시한다
     let a = 0, b = h.length - 1;
@@ -201,12 +201,14 @@ for (const f of mainland) {
   const shown = small.map((v) => 255 * Math.min(1, v / top) ** 0.7);
   const img = await gray(shown, tw, th).toColourspace('b-w').png().toBuffer();
   await sharp({ create: { width: 480, height: 480, channels: 3, background: '#000' } }).composite([{ input: img }]).webp({ quality: 75 }).toFile(`data/questions/lights/${c.iso3}.webp`);
+  if (await lightAmount(`data/questions/lights/${c.iso3}.webp`) >= MIN_LIGHT) lit.add(c.iso3);
+  else rmSync(`data/questions/lights/${c.iso3}.webp`);
 }
 
 // ── 서버가 쓸 나라 데이터 ─────────────────────────────────────
 const final = countries.map((c) => ({
   ...c, center: meta.get(c.iso3).p, area: meta.get(c.iso3).a, difficulty: difficulty[c.iso3],
-  quiz: { capital: !noCapitalQuiz[c.iso3], flag: !noFlagQuiz.includes(c.iso3), light: lit.get(c.iso3) >= 60 },
+  quiz: { capital: !noCapitalQuiz[c.iso3], flag: !noFlagQuiz.includes(c.iso3), light: lit.has(c.iso3) },
 }));
 writeFileSync('data/countries.json', '[\n' + final.map((o) => '  ' + JSON.stringify(o)).join(',\n') + '\n]\n');
 console.log('나라', final.length, '그 밖', nextOther - 195, '불빛 문제 제외', final.filter((c) => !c.quiz.light).map((c) => c.name).join(', '));

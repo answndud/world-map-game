@@ -18,6 +18,7 @@ const (
 	endless   = "endless"
 	batch     = 5  // 화면의 점 다섯 개. 밤새 켜기도 다섯 문제씩 센다
 	quietDays = 30 // 이 기간에 나온 정답은 다시 내지 않는다
+	recent    = 40 // 밤새 켜기에서 이만큼은 같은 정답을 다시 내지 않는다
 )
 
 var levels = [3]int{100, 65, 35} // 1, 2, 3번째 시도에 맞혔을 때의 밝기
@@ -30,6 +31,7 @@ var (
 	errConflict = errors.New("conflict") // 다른 탭이 먼저 답했다
 	errRepeated = errors.New("repeated") // 이미 틀린 답
 	errInvalid  = errors.New("invalid")
+	errCrowded  = errors.New("crowded") // 한 주소에서 새 참가자가 너무 많이 왔다
 )
 
 type Named struct {
@@ -144,14 +146,17 @@ type Start struct {
 	Test   string `json:"test"`   // 검사할 때만 쓰는 문제 목록
 }
 
-// start 는 오늘 판을 만들거나 이어서 준다. 처음 온 사람이면 새 쿠키 값을 돌려준다.
-func (g *Game) start(ctx context.Context, token string, req Start) (state *State, fresh string, err error) {
+// start 는 오늘 판을 만들거나 이어서 준다. 처음 온 사람이면 welcome 에 묻고 새 쿠키 값을 돌려준다.
+func (g *Game) start(ctx context.Context, token string, req Start, welcome func() bool) (state *State, fresh string, err error) {
 	if req.Kind != daily && req.Kind != endless {
 		return nil, "", errInvalid
 	}
 	err = write(ctx, g.db, func(tx *sql.Tx) error {
 		player, err := g.player(tx, token)
 		if errors.Is(err, errNoPlay) {
+			if !welcome() {
+				return errCrowded
+			}
 			fresh = rand.Text()
 			token = fresh
 			err = tx.QueryRow(`INSERT INTO player (token_hash, created_at) VALUES (?, ?) RETURNING id`, hashToken(token), g.now().Unix()).Scan(&player)
@@ -279,7 +284,7 @@ func (g *Game) nextEndless(tx *sql.Tx, p *play, no int) error {
 			skip[ints(answer)[0]] = true
 		}
 		return nil
-	}, `SELECT kind, answer FROM question WHERE play = ? AND no >= ? ORDER BY no`, p.id, no-40)
+	}, `SELECT kind, answer FROM question WHERE play = ? AND no >= ? ORDER BY no`, p.id, no-recent)
 	if err != nil {
 		return err
 	}
@@ -290,6 +295,10 @@ func (g *Game) nextEndless(tx *sql.Tx, p *play, no int) error {
 		return err
 	}, `SELECT country FROM lit WHERE player = ?`, p.player)
 	if err != nil {
+		return err
+	}
+	// 더 볼 일이 없는 문제는 지운다. 끝없이 풀어도 한 사람의 기록이 끝없이 커지지 않는다. 켠 나라는 lit 에 남는다.
+	if _, err := tx.Exec(`DELETE FROM question WHERE play = ? AND no < ?`, p.id, no-recent-batch); err != nil {
 		return err
 	}
 	return addQuestion(tx, p.id, no, newPicker(g.atlas).endless(last, skip, groups, lit))

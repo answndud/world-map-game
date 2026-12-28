@@ -175,6 +175,46 @@ test('응답이 끊기면 같은 답을 다시 보내고, 시도는 한 번만 �
   expect(new Set(keys).size).toBe(1);
 });
 
+test('답은 닿고 결과만 끊긴 뒤 다른 나라를 누르면, 앞의 답이 도착했다고 알려 준다', async ({ page }) => {
+  await open(page, 'EGY,KOR');
+  await page.route('**/attempts', async (route) => { await route.fetch(); await route.abort('connectionreset'); });
+  const guess = async (iso: string) => { await pick(page, by(iso)); const at = await page.evaluate((i) => window.wm.at(i), by(iso).id); await press(page, at![0], at![1]); };
+  await guess('BRA');
+  await expect(page.locator('#note')).toHaveText('연결이 끊겼어요. 잠시 뒤 다시 눌러 주세요.', { timeout: 20_000 });
+  await page.unroute('**/attempts');
+  await guess('AUS');
+  await expect(page.locator('#note')).toHaveText('앞서 보낸 답이 먼저 도착했어요. 여기서 이어서 풀어요.');
+});
+
+test('인구 문제: 네 나라로 움직이는 동안 누르거나 끌어도 끝까지 가서 이름표를 모두 보여 준다', async ({ page }) => {
+  await open(page, 'BRA,population:IND-MMR-KHM-MNG', false);
+  await pick(page, by('BRA'));
+  const at = await page.evaluate((i) => window.wm.at(i), by('BRA').id);
+  await press(page, at![0], at![1]);
+  const { width, height } = page.viewportSize()!;
+  // 움직이기 시작한 바로 그때 누르고, 끌고, 방향키를 누른다
+  const touched = await page.evaluate(([x, y]) => new Promise<boolean>((done) => {
+    const canvas = document.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    const send = (type: string, dx = 0) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x! + dx, clientY: y!, bubbles: true }));
+    const look = () => {
+      if (document.body.dataset.kind !== 'population') return void requestAnimationFrame(look);
+      const flying = window.wm.flying();
+      send('pointerdown'); send('pointerup');
+      send('pointerdown'); send('pointermove', 40); send('pointermove', 120); send('pointerup', 120);
+      dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      done(flying);
+    };
+    look();
+  }), [width / 2, height / 2]);
+  expect(touched).toBe(true);
+  await asked(page, 'population');
+  await idle(page);
+  const boxes = await page.locator('#tags button').evaluateAll((all) => all.map((el) => { const r = el.getBoundingClientRect(); return { seen: (el as HTMLElement).style.visibility !== 'hidden', x: r.x + r.width / 2, y: r.y + r.height / 2 }; }));
+  expect(boxes.length).toBe(4);
+  for (const b of boxes) expect(b.seen && b.x > 0 && b.x < width && b.y > height * 0.1 && b.y < height, JSON.stringify(boxes)).toBe(true);
+});
+
 test('인구 문제: 이름표가 다시 그려지기 전에 눌러도 지금 자리로 해석한다', async ({ page }) => {
   await open(page, 'population:IND-JPN-KOR-MNG,BRA');
   await asked(page, 'population');

@@ -54,6 +54,8 @@ let drawn = 0;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 let flight: Animation | null = null, turning: Animation | null = null;
+let guide: Animation | null = null; // 네 나라를 보여 주러 가는 이동. 도중에 멈추면 이름표가 화면 밖에 남으므로 끝까지 간다
+const guiding = () => guide !== null && guide === flight;
 function stopFlight() {
   for (const a of [flight, turning]) if (a) animations.delete(a);
   flight = turning = null; spin.x = spin.y = 0;
@@ -286,7 +288,7 @@ function refused(error: unknown) {
     play = error.state;
     relight();
     next();
-    note.textContent = error.reason === 'conflict' ? '다른 창에서 먼저 답했어요. 여기서 이어서 풀어요.' : '이미 답한 적이 있어요.';
+    note.textContent = error.reason === 'late' ? '앞서 보낸 답이 먼저 도착했어요. 여기서 이어서 풀어요.' : error.reason === 'conflict' ? '다른 창에서 먼저 답했어요. 여기서 이어서 풀어요.' : '이미 답한 적이 있어요.';
     return;
   }
   void open(mode).then(() => { note.textContent = error.reason === 'expired' ? '시간이 지나 새 문제로 바뀌었어요.' : '판을 다시 불러왔어요.'; });
@@ -426,6 +428,7 @@ function next() {
     showTags(q.choices);
     const { lon, lat, R } = groupView(width, height, q.choices.map((c) => world.byId.get(c.id)!.center));
     flyTo({ lon, lat, R }, 1500);
+    guide = flight;
   } else if (view.R > baseR * 1.15) flyTo({ R: baseR }, 1200);
   const last = q.wrong.at(-1);
   if (last) showWrong(last);
@@ -546,7 +549,7 @@ canvas.addEventListener('pointerdown', (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   // 돌고 있거나 움직이는 지구를 누르면 멈추기만 한다
   const moving = isMoving();
-  if (!busy) stopFlight();
+  if (!busy && !guiding()) stopFlight();
   press = { x: e.clientX, y: e.clientY, ok: pointers.size === 1 && !moving && e.button === 0 };
   if (pointers.size > 1) press.ok = false;
   moves = [];
@@ -556,6 +559,7 @@ canvas.addEventListener('pointermove', (e) => {
   const p = pointers.get(e.pointerId);
   if (!p) return;
   const old = { ...p };
+  if (guiding()) { p.x = e.clientX; p.y = e.clientY; return; }
   if (pointers.size === 1) {
     if (press?.ok && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8) return;
     if (press) press.ok = false;
@@ -591,12 +595,13 @@ canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (guiding()) return;
   stopFlight();
   zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.ctrlKey ? 0.012 : 0.0022) * (e.deltaMode ? 18 : 1)));
 }, { passive: false });
 
 addEventListener('keydown', (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || (guiding() && e.key !== 'Tab')) return;
   if ((e.target as Element).closest?.('button') && (e.key === 'Enter' || e.key === ' ')) return;
   const step = e.shiftKey ? 14 : 52, arrows: Record<string, [number, number]> = {
     ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step],

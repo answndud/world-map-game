@@ -14,3 +14,12 @@ export async function lightSpread(file) {
   };
   return Math.max(span(cols), span(rows));
 }
+
+/** 불빛 문제로 낼 수 있는 가장 적은 양. 몽골(156)과 니제르(201)는 점 몇 개뿐이라 알아볼 수 없고, 칠레(722)는 모양이 보인다 */
+export const MIN_LIGHT = 600;
+
+/** 480×480 그림에서 눈에 띄게 밝은 픽셀의 수 */
+export async function lightAmount(file) {
+  const data = await sharp(file).extractChannel(0).raw().toBuffer();
+  return data.reduce((n, v) => n + (v > 60 ? 1 : 0), 0);
+}
