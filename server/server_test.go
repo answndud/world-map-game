@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -21,12 +22,13 @@ import (
 
 // 모든 검사는 실제 SQLite 파일과 실제 HTTP 연결을 쓴다.
 type world struct {
-	t     *testing.T
-	path  string
-	db    *sql.DB
-	game  *Game
-	url   string
-	clock atomic.Int64
+	t      *testing.T
+	path   string
+	db     *sql.DB
+	game   *Game
+	server *Server
+	url    string
+	clock  atomic.Int64
 }
 
 func newWorld(t *testing.T, test bool) *world {
@@ -46,7 +48,7 @@ func (w *world) open(test bool) {
 	if err != nil {
 		w.t.Fatal(err)
 	}
-	s.test = test
+	s.test, w.server = test, s
 	srv := httptest.NewServer(s.handler())
 	w.url = srv.URL
 	w.t.Cleanup(func() { srv.Close(); db.Close() })
@@ -600,10 +602,12 @@ func TestYearOfDailyQuestions(t *testing.T) {
 // 쿠키를 버리며 참가자를 끝없이 만들 수 없고, 그동안 이미 참가한 사람과 다른 주소의 사람은 그대로 놀 수 있다.
 func TestNewcomersAreLimited(t *testing.T) {
 	w := newWorld(t, false)
+	w.server.visitor = "CF-Connecting-IP"
 	arrive := func(from string) int {
 		r, _ := http.NewRequest("POST", w.url+"/api/plays", strings.NewReader(`{"kind":"daily"}`))
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("X-Forwarded-For", from)
+		r.Header.Set("CF-Connecting-IP", from)
+		r.Header.Set("X-Forwarded-For", rand.Text()) // 방문자가 지어낼 수 있는 값이다
 		res, err := http.DefaultClient.Do(r)
 		if err != nil {
 			t.Fatal(err)
@@ -616,8 +620,7 @@ func TestNewcomersAreLimited(t *testing.T) {
 	codes := map[int]int{}
 	var mu sync.Mutex
 	together(newcomers+20, func(i int) {
-		// 앞쪽 값은 보낸 사람이 지어낼 수 있다
-		code := arrive(fmt.Sprintf("10.0.0.%d, 203.0.113.9", i))
+		code := arrive("203.0.113.9")
 		mu.Lock()
 		codes[code]++
 		mu.Unlock()
@@ -636,13 +639,13 @@ func TestNewcomersAreLimited(t *testing.T) {
 		t.Fatal("10초에 한 명씩 다시 받아야 한다")
 	}
 	for from, want := range map[string]string{"2001:db8:1:2:3::4": "2001:db8:1:2::/64", "::ffff:192.0.2.1": "192.0.2.1", "엉터리": "127.0.0.1"} {
-		r := &http.Request{RemoteAddr: "127.0.0.1:5000", Header: http.Header{"X-Forwarded-For": {from}}}
-		if got := source(r); got != want {
+		r := &http.Request{RemoteAddr: "127.0.0.1:5000", Header: http.Header{"Cf-Connecting-Ip": {from}}}
+		if got := source(r, "CF-Connecting-IP"); got != want {
 			t.Fatalf("%s: %s", from, got)
 		}
 	}
-	if got := source(&http.Request{RemoteAddr: "192.0.2.8:5000", Header: http.Header{"X-Forwarded-For": {"1.1.1.1"}}}); got != "192.0.2.8" {
-		t.Fatalf("Caddy를 거치지 않은 요청의 머리말을 믿었다: %s", got)
+	if got := source(&http.Request{RemoteAddr: "192.0.2.8:5000", Header: http.Header{"Cf-Connecting-Ip": {"1.1.1.1"}}}, ""); got != "192.0.2.8" {
+		t.Fatalf("설정하지 않은 머리말을 믿었다: %s", got)
 	}
 }
 

@@ -1,0 +1,34 @@
+# 이 게임만 쓰는 컨테이너 두 개. VPS의 포트를 열지 않고, 같은 VPS의 다른 서비스와 네트워크도 나눈다.
+name: worldmap
+services:
+  app:
+    image: worldmap:${WORLDMAP_VERSION:?}
+    command: ["-addr", ":8080", "-db", "/data/worldmap.sqlite", "-origin", "${WORLDMAP_ORIGIN:?}", "-visitor", "CF-Connecting-IP"]
+    user: "${WORLDMAP_USER:?}"
+    restart: unless-stopped
+    volumes: ["./data:/data"]
+    networks: [inside] # 밖으로 나가는 길이 없다. 터널만 닿을 수 있다
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    cpus: 1
+    stop_grace_period: 15s
+    healthcheck: { test: ["CMD", "/worldmap", "-health", "-addr", ":8080"], interval: 30s, timeout: 5s, retries: 3, start_period: 10s, start_interval: 1s }
+    logging: &logging { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  tunnel:
+    image: cloudflare/cloudflared:2026.12.2
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/tunnel.token"]
+    profiles: [public]
+    user: "${WORLDMAP_USER:?}"
+    restart: unless-stopped
+    volumes: ["./tunnel.token:/run/tunnel.token:ro"]
+    networks: [inside, outside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    logging: *logging
+networks:
+  inside: { internal: true }
+  outside: {}

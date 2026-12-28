@@ -3,7 +3,6 @@ package main
 import (
 	"net/http"
 	"net/netip"
-	"strings"
 	"sync"
 	"time"
 )
@@ -50,16 +49,16 @@ func (l *limiter) allow(source string) bool {
 	return true
 }
 
-// source 는 요청을 보낸 주소다. 앞에 있는 Caddy가 적어 준 값은 같은 기기에서 온 요청일 때만 믿는다.
-func source(r *http.Request) string {
+// source 는 방문자의 주소다. header 는 앞에 있는 Cloudflare가 방문자의 주소를 적어 주는 머리말의 이름이다.
+// 방문자가 서버에 바로 닿을 수 있는 곳에서는 지어낼 수 있으므로 비워 둔다.
+func source(r *http.Request, header string) string {
 	remote, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		return ""
 	}
 	ip := remote.Addr().Unmap()
-	if list := r.Header.Values("X-Forwarded-For"); ip.IsLoopback() && len(list) > 0 {
-		last := list[len(list)-1]
-		if sent, err := netip.ParseAddr(strings.TrimSpace(last[strings.LastIndex(last, ",")+1:])); err == nil {
+	if header != "" {
+		if sent, err := netip.ParseAddr(r.Header.Get(header)); err == nil {
 			ip = sent.Unmap()
 		}
 	}

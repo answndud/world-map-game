@@ -17,13 +17,14 @@ import (
 const cookieName = "wm"
 
 type Server struct {
-	game   *Game
-	data   fs.FS
-	files  map[string]file // 화면 파일
-	origin string          // 공개 주소. 비어 있으면 요청에서 알아낸다
-	test   bool            // 문제를 정해 주는 검사용 기능을 켠다
-	card   *cardMaker
-	gate   *limiter
+	game    *Game
+	data    fs.FS
+	files   map[string]file // 화면 파일
+	origin  string          // 공개 주소. 비어 있으면 요청에서 알아낸다
+	test    bool            // 문제를 정해 주는 검사용 기능을 켠다
+	card    *cardMaker
+	gate    *limiter
+	visitor string // 방문자의 주소가 적힌 머리말
 }
 
 func (s *Server) handler() http.Handler {
@@ -113,7 +114,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		req.Test = ""
 	}
 	tok := token(r)
-	state, fresh, err := s.game.start(r.Context(), tok, req, func() bool { return s.test || s.gate.allow(source(r)) })
+	state, fresh, err := s.game.start(r.Context(), tok, req, func() bool { return s.test || s.gate.allow(source(r, s.visitor)) })
 	if err != nil {
 		refuse(w, err, nil)
 		return
