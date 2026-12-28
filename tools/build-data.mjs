@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import sharp from 'sharp';
 import { corrections, disputed, mapCodeToIso, noCapitalQuiz, noFlagQuiz, notDisputed } from './corrections.mjs';
+import { difficulty } from './difficulty.mjs';
 
 const RAW = 'data/raw', TMP = `${RAW}/tmp`, OUT = 'web/public/map';
 sharp.cache(false);
@@ -18,6 +19,7 @@ const countries = readJson('data/source-countries.json').map((c, i) => ({
   id: i + 1, ...c, population: wb.get(c.iso3) ?? c.population, ...corrections[c.iso3],
 }));
 const byIso = new Map(countries.map((c) => [c.iso3, c]));
+if (countries.some((c) => !difficulty[c.iso3]) || Object.keys(difficulty).length !== countries.length) throw new Error('난이도 표와 나라 목록이 다르다');
 
 // ── 국경 ─────────────────────────────────────────────────
 shaper(`${RAW}/c50/ne_50m_admin_0_countries.shp`, '-each', 'c=ADM0_A3, n=NAME_KO', '-filter-fields', 'c,n', '-o', `${TMP}/countries.json`, 'format=geojson');
@@ -188,7 +190,7 @@ for (const f of world) {
 
 // ── 서버가 쓸 나라 데이터 ─────────────────────────────────────
 const final = countries.map((c) => ({
-  ...c, center: meta.get(c.iso3).p, area: meta.get(c.iso3).a,
+  ...c, center: meta.get(c.iso3).p, area: meta.get(c.iso3).a, difficulty: difficulty[c.iso3],
   quiz: { capital: !noCapitalQuiz[c.iso3], flag: !noFlagQuiz.includes(c.iso3), light: lit.get(c.iso3) >= 60 },
 }));
 writeFileSync('data/countries.json', '[\n' + final.map((o) => '  ' + JSON.stringify(o)).join(',\n') + '\n]\n');

@@ -9,7 +9,7 @@
     "dev": "vite --mode test",
     "build": "vite build",
     "font": "node tools/build-font.mjs",
-    "data": "tools/fetch-raw.sh && node tools/build-data.mjs && node tools/build-font.mjs",
+    "data": "tools/fetch-raw.sh && node tools/build-data.mjs && node tools/build-population.mjs && node tools/build-font.mjs",
     "shot": "node tools/shot.mjs",
     "test": "tsc && node --test tests/*.test.ts",
     "size": "vite build --logLevel warn && node tools/check-size.mjs",
