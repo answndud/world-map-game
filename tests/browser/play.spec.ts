@@ -15,7 +15,7 @@ const globe = '#globe';
 
 async function open(page: Page, quiz: string, still = true) {
   if (still) await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto(`/?q=${quiz}`);
+  await page.goto(`/?q=${quiz}${process.env.CI ? '&coarse=0.2' : ''}`);
   await page.waitForSelector('canvas.ready');
 }
 const press = (page: Page, x: number, y: number) => (test.info().project.name === 'mobile' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));

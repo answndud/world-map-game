@@ -24,6 +24,9 @@ let waves: Wave[] = [];
 const fx = { picked: 0, hint: 0 };
 const spin = { x: 0, y: 0 };
 
+// 그래픽카드가 없는 CI에서는 그림만 거칠게 그린다. 누르는 위치 계산은 그대로다.
+const COARSE = import.meta.env.MODE === 'test' ? Number(new URLSearchParams(location.search).get('coarse') ?? 1) : 1;
+
 function tick(now: number) {
   frame = 0;
   const dt = Math.min(50, now - last);
@@ -336,7 +339,7 @@ function layout() {
   view.cx = width / 2;
   view.cy = tall ? height * 0.54 : baseR + 138;
   reticle.style.left = `${view.cx}px`; reticle.style.top = `${view.cy}px`;
-  globe.resize(width, height, Math.min(2, devicePixelRatio || 1));
+  globe.resize(width, height, Math.min(2, devicePixelRatio || 1) * COARSE);
   invalidate();
 }
 
