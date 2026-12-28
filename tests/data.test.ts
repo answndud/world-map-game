@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { lightSpread } from '../tools/light-spread.mjs';
 import { screenText } from '../tools/screen-text.mjs';
 
 type Country = { id: number; iso3: string; name: string; capital: string; population: number; quiz: Record<'capital' | 'flag' | 'light', boolean> };
@@ -26,6 +27,12 @@ test('문제로 내는 나라에는 그림이 있다', () => {
     assert.ok(existsSync(`data/questions/flags/${c.iso3}.webp`), c.name);
     assert.equal(existsSync(`data/questions/lights/${c.iso3}.webp`), c.quiz.light, c.name);
   }
+});
+
+test('불빛 그림에서 본토가 알아볼 만한 크기다', async () => {
+  const small: string[] = [];
+  for (const c of countries.filter((q) => q.quiz.light)) if (await lightSpread(`data/questions/lights/${c.iso3}.webp`) < 0.33) small.push(c.name);
+  assert.deepEqual(small, []); // 프랑스에 남미의 기아나까지 넣었을 때는 0.07이었다
 });
 
 test('글꼴에 화면의 모든 글자가 있다 (없으면 npm run font)', () => {

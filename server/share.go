@@ -160,7 +160,7 @@ var sharePage = template.Must(template.New("share").Parse(`<!doctype html>
 body { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 32px 24px; background: #000102; color: #dfe8f8; font-family: Batang, 'Apple SD Gothic Neo', serif; text-align: center; word-break: keep-all; }
 img { width: min(100vw, 900px); height: auto; margin: 0 -24px -10px; mask: radial-gradient(closest-side, #000 62%, transparent); }
 h1 { font-size: clamp(27px, 3.4vw, 42px); font-weight: 400; letter-spacing: -.02em; }
-p { font-size: 18px; line-height: 1.6; color: #aebddb; }
+p { text-wrap: balance; font-size: 18px; line-height: 1.6; color: #aebddb; }
 a { margin-top: 10px; padding: 14px 28px; border: 1px solid #4a5b7a; border-radius: 99px; color: #dfe8f8; font-size: 18px; text-decoration: none; }
 a:hover { border-color: #cfe0ff; }
 a:focus-visible { outline: 2px solid #cfe0ff; outline-offset: 3px; }

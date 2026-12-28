@@ -349,17 +349,21 @@ function showName(text: string, i: number) {
   tag = toVec(...center);
   tagTop = toVec(center[0], main?.box[3] ?? center[1]);
   nameTag.textContent = text;
+  // 위의 문제와 안내문을 가리지 않는다
+  const above = [...document.querySelectorAll('header > *')].filter((el) => el !== note || note.textContent).map((el) => el.getBoundingClientRect());
+  nameFloor = Math.max(...above.filter((r) => r.height && r.right > view.cx).map((r) => r.bottom), 40) + 26;
   nameTag.classList.remove('show');
   void nameTag.offsetWidth;
   nameTag.classList.add('show');
   invalidate();
 }
+let nameFloor = 150;
 function placeName() {
   const p = tag && project(view, tag), top = tagTop && project(view, tagTop);
   if (!p) { nameTag.style.visibility = 'hidden'; return; }
   const half = nameTag.offsetWidth / 2 + 14;
   nameTag.style.visibility = '';
-  nameTag.style.transform = `translate(${Math.min(width - half, Math.max(half, p[0]))}px, ${Math.max(150, Math.max(p[1] - height * 0.3, (top ?? p)[1] - 30))}px) translate(-50%, -50%)`;
+  nameTag.style.transform = `translate(${Math.min(width - half, Math.max(half, p[0]))}px, ${Math.max(nameFloor, Math.max(p[1] - height * 0.3, (top ?? p)[1] - 30))}px) translate(-50%, -50%)`;
 }
 
 function placeTags() {

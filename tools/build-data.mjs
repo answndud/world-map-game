@@ -151,15 +151,30 @@ await Promise.all(countries.map((c) => sharp(`${RAW}/flags/${c.iso2.toLowerCase(
   .resize(480, 320, { fit: 'contain', background: clear }).webp({ quality: 85 }).toFile(`data/questions/flags/${c.iso3}.webp`)));
 
 const lightRaw = await rawGray(lightSrc.clone());
-const idHi = rasterize(world, LW, LH, idOf);
+// 본토에서 멀리 떨어진 땅은 뺀다. 프랑스 그림에 남미의 기아나까지 넣으면 본토가 점처럼 작아진다.
+const FAR_KM = 700;
+const near = (a, b) => {
+  const [ab, bb] = [a.box, b.box], gap = Math.max(0, ab[1] - bb[3], bb[1] - ab[3]);
+  if (gap * 111 > FAR_KM) return false;
+  return a.points.some(([x, y]) => b.points.some(([u, v]) => { let d = Math.abs(x - u); d = Math.min(d, 360 - d); return Math.hypot(d * Math.cos((y + v) / 2 * rad), y - v) * 111 < FAR_KM; }));
+};
+const mainland = world.filter((f) => byIso.has(f.properties.c)).map((f) => {
+  const parts = polysOf(f.geometry).map((poly) => {
+    const ring = poly[0], step = Math.max(1, Math.floor(ring.length / 60)), ys = ring.map((q) => q[1]);
+    return { poly, size: ringArea(ring), points: ring.filter((_, k) => k % step === 0), box: [0, ys.reduce((m, y) => Math.min(m, y), 90), 0, ys.reduce((m, y) => Math.max(m, y), -90)] };
+  }).sort((a, b) => b.size - a.size);
+  const kept = [parts.shift()];
+  for (let k = 0; k < kept.length; k++) for (let j = parts.length - 1; j >= 0; j--) if (near(kept[k], parts[j])) kept.push(...parts.splice(j, 1));
+  return { ...f, geometry: { type: 'MultiPolygon', coordinates: kept.map((q) => q.poly) } };
+});
+const idHi = rasterize(mainland, LW, LH, idOf);
 const lit = new Map();
 // 나라마다 밝은 픽셀이 어느 열과 행에 몇 개 있는지 한 번에 센다
 const colsOf = Array.from({ length: 195 }, () => new Uint32Array(LW)), rowsOf = Array.from({ length: 195 }, () => new Uint32Array(LH));
 for (let y = 0, k = 0; y < LH; y++) for (let x = 0; x < LW; x++, k++)
   if (lightRaw[k] > 60 && idHi[k] && idHi[k] < 195) { colsOf[idHi[k]][x]++; rowsOf[idHi[k]][y]++; }
-for (const f of world) {
+for (const f of mainland) {
   const c = byIso.get(f.properties.c);
-  if (!c) continue;
   // 불이 켜진 범위에 맞춰 자른다. 날짜변경선을 넘는 나라는 이어 붙인다.
   const lons = polysOf(f.geometry).flatMap((p) => p[0].map((q) => q[0]));
   const wrap = lons.reduce((m, q) => Math.max(m, q), -999) - lons.reduce((m, q) => Math.min(m, q), 999) > 300;

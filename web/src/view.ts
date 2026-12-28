@@ -47,8 +47,12 @@ export function unproject(v: View, x: number, y: number): Vec3 | null {
 export const clampLat = (lat: number) => Math.max(-85, Math.min(85, lat));
 export const wrapLon = (lon: number) => ((((lon + 180) % 360) + 360) % 360) - 180;
 
+/** 가로로 든 휴대폰. 문제는 왼쪽에, 지구는 오른쪽에 둔다 (style.css 의 max-height 규칙과 같은 값) */
+export const isShort = (width: number, height: number) => width > height && height <= 480;
+
 /** 화면 크기마다 정해지는 지구의 처음 크기와 자리 */
 export function frame(width: number, height: number) {
+  if (isShort(width, height)) return { home: height * 0.44, cx: width * 0.66, cy: height * 0.5 };
   const tall = height > width, home = tall ? Math.min(width * 0.62, height * 0.4) : Math.min(height * 0.5, width * 0.46);
   return { home, cx: width / 2, cy: tall ? height * 0.54 : home + 138 };
 }
@@ -63,10 +67,11 @@ export const TAG = { char: 17, pad: 74, height: 38 };
 export function groupView(width: number, height: number, centers: [number, number][]): View {
   const { home, cx, cy } = frame(width, height), sum = centers.map((c) => toVec(...c)).reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
   const [lon, lat] = toLonLat(sum.map((v) => v / Math.hypot(...sum)) as Vec3);
-  const view = { lon, lat, R: home, cx, cy }, side = 58;
+  const view = { lon, lat, R: home, cx, cy }, side = 58, short = isShort(width, height);
+  const left = short ? width * 0.4 + side : side, top = height * (short ? 0.12 : 0.24);
   for (let k = 3; k >= 1; k -= 0.05) {
     view.R = home * k;
-    if (centers.every((c) => { const p = project(view, toVec(...c)); return p && p[0] > side && p[0] < width - side && p[1] > height * 0.24 && p[1] < height * 0.88; })) return view;
+    if (centers.every((c) => { const p = project(view, toVec(...c)); return p && p[0] > left && p[0] < width - side && p[1] > top && p[1] < height * 0.88; })) return view;
   }
   return view;
 }

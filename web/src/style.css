@@ -70,6 +70,16 @@ h1 { font-size: clamp(27px, 3.1vw, 44px); font-weight: 400; letter-spacing: -.02
 #reticle { position: fixed; width: 26px; height: 26px; margin: -13px; border: 1.5px solid #cfe0ff; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 3px #04060a88; }
 #reticle::after { content: ''; position: absolute; inset: 9.5px; border-radius: 50%; background: #cfe0ff; }
 
+/* 가로로 든 휴대폰 */
+@media (orientation: landscape) and (max-height: 480px) {
+  header { inset: 0 60% 0 0; padding: 24px 0 0 max(20px, env(safe-area-inset-left)); }
+  h1 { font-size: 24px; }
+  #note { font-size: 15px; }
+  #progress { right: 60%; padding-left: 20px; }
+  #actions, [data-mode=mine] #actions { inset: auto 60% 52px 0; padding: 0 0 0 20px; }
+  [data-kind=light] #picture { height: 38vh; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   canvas, #progress li { transition: none; }
   #name.show { animation: fade 2.9s linear both; }
