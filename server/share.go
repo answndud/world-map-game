@@ -157,10 +157,11 @@ var sharePage = template.Must(template.New("share").Parse(`<!doctype html>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2304060a'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%23122037'/%3E%3Ccircle cx='20' cy='13' r='2.4' fill='%23ffb45c'/%3E%3C/svg%3E">
 <style>
 :root { color-scheme: dark; }
+@font-face { font-family: Batang; src: url(/fonts/batang.woff2) format('woff2'); font-display: swap; }
 * { box-sizing: border-box; margin: 0; }
-body { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 32px 24px; background: #000102; color: #dfe8f8; font-family: Pretendard, 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif; text-align: center; word-break: keep-all; }
+body { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 32px 24px; background: #000102; color: #dfe8f8; font-family: Batang, 'Apple SD Gothic Neo', serif; text-align: center; word-break: keep-all; }
 img { width: min(100vw, 900px); height: auto; margin: 0 -24px -10px; mask: radial-gradient(closest-side, #000 62%, transparent); }
-h1 { font-size: clamp(27px, 3.4vw, 42px); font-weight: 800; letter-spacing: -.02em; }
+h1 { font-size: clamp(27px, 3.4vw, 42px); font-weight: 400; letter-spacing: -.02em; }
 p { text-wrap: balance; font-size: 18px; line-height: 1.6; color: #aebddb; }
 a { margin-top: 10px; padding: 14px 28px; border: 1px solid #4a5b7a; border-radius: 99px; color: #dfe8f8; font-size: 18px; text-decoration: none; }
 a:hover { border-color: #cfe0ff; }
