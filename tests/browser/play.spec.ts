@@ -14,7 +14,7 @@ const by = (iso: string) => countries.find((c) => c.iso3 === iso)!;
 const globe = '#globe';
 
 async function open(page: Page, quiz: string, still = true) {
-  if (still) await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.emulateMedia({ reducedMotion: still ? 'reduce' : 'no-preference' });
   await page.goto(`/?q=${quiz}${process.env.CI ? '&coarse=0.2' : ''}`);
   await page.waitForSelector('canvas.ready');
 }
@@ -54,7 +54,7 @@ test('돌리다가 답이 골라지지 않고, 멈춘 지구는 다시 그리지
   expect(await page.evaluate(() => window.wm.view.lon)).not.toBe(before);
   expect(await picked(page)).toBeFalsy();
   // 도는 지구를 누르면 멈추기만 한다. 느린 컴퓨터에서는 누르기 전에 멈출 수 있어, 도는 중에 누른 때만 본다.
-  await page.evaluate(() => addEventListener('pointerdown', () => { document.body.dataset.pressed = String(window.wm.moving()); }, true));
+  await page.evaluate(() => addEventListener('pointerdown', () => { document.body.dataset.pressed = `${window.wm.moving()} ${matchMedia('(prefers-reduced-motion: reduce)').matches}`; }, true));
   await expect(async () => {
     await page.keyboard.press('Escape');
     await page.mouse.move(x, y);
@@ -62,7 +62,7 @@ test('돌리다가 답이 골라지지 않고, 멈춘 지구는 다시 그리지
     await page.mouse.move(x - 90, y + 10, { steps: 6 });
     await page.mouse.up();
     await page.mouse.click(x, y);
-    expect(await page.locator('body').getAttribute('data-pressed')).toBe('true');
+    expect(await page.locator('body').getAttribute('data-pressed'), '도는 중인가, 움직임 줄이기인가').toBe('true false');
   }).toPass({ timeout: 30_000 });
   expect(await picked(page)).toBeFalsy();
   await idle(page);
