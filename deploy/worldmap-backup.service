@@ -1,0 +1,9 @@
+[Unit]
+Description=WorldMap backup
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+User=worldmap
+StateDirectory=worldmap
+ExecStart=/bin/sh -c 'mkdir -p "$STATE_DIRECTORY/backups" && /opt/worldmap/worldmap -db "$STATE_DIRECTORY/worldmap.sqlite" -backup "$STATE_DIRECTORY/backups/$(date +%%Y%%m%%d-%%H%%M%%S).sqlite" && ls -1t "$STATE_DIRECTORY/backups"/*.sqlite | tail -n +15 | xargs -r rm --'

@@ -1,0 +1,19 @@
+[Unit]
+Description=WorldMap
+After=network.target
+
+[Service]
+ExecStart=/opt/worldmap/worldmap -addr 127.0.0.1:8080 -db /var/lib/worldmap/worldmap.sqlite -origin https://example.com
+DynamicUser=yes
+User=worldmap
+StateDirectory=worldmap
+Restart=always
+RestartSec=1
+TimeoutStopSec=15
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

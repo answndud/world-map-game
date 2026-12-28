@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 type Hook = {
   look(lon: number, lat: number, R: number): void;
-  home(): number; moving(): boolean; busy(): boolean; drawn(): number; waves(): number;
+  home(): number; moving(): boolean; flying(): boolean; busy(): boolean; drawn(): number; waves(): number;
   at(i: number): [number, number] | null;
   view: { lon: number; lat: number; R: number };
 };
@@ -17,6 +17,7 @@ async function open(page: Page, quiz: string, still = true) {
   await page.emulateMedia({ reducedMotion: still ? 'reduce' : 'no-preference' });
   await page.goto(`/?q=${quiz}${process.env.CI ? '&coarse=0.2' : ''}`);
   await page.waitForSelector('canvas.ready');
+  await page.waitForSelector('#progress li');
 }
 const press = (page: Page, x: number, y: number) => (test.info().project.name === 'mobile' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
 const picked = (page: Page) => page.locator(globe).getAttribute('data-selected');
@@ -93,19 +94,130 @@ test('틀리면 단서를 주고, 세 번 틀리면 정답을 보여 준 뒤 넘
   await expect(page.locator('#ask')).toContainText('대한민국', { timeout: 8000 });
 });
 
-test('키보드만으로 풀 수 있다', async ({ page }) => {
-  await open(page, 'CHN');
-  const goal = by('CHN').center;
-  for (let n = 0; n < 60; n++) {
-    const v = await page.evaluate(() => ({ lon: window.wm.view.lon, lat: window.wm.view.lat }));
-    const dx = goal[0] - v.lon, dy = goal[1] - v.lat;
-    if (Math.abs(dx) < 4 && Math.abs(dy) < 4) break;
-    await page.keyboard.press(Math.abs(dx) >= 4 ? (dx > 0 ? 'Shift+ArrowRight' : 'Shift+ArrowLeft') : dy > 0 ? 'Shift+ArrowUp' : 'Shift+ArrowDown');
+/** 방향키로 나라를 화면 가운데에 놓고, 필요하면 확대해서 고른다 */
+async function steer(page: Page, c: (typeof countries)[0]) {
+  for (let n = 0; n < 90; n++) {
+    const v = await page.evaluate(() => ({ lon: window.wm.view.lon, lat: window.wm.view.lat, R: window.wm.view.R }));
+    const dx = ((c.center[0] - v.lon + 540) % 360) - 180, dy = c.center[1] - v.lat;
+    const px = (Math.PI / 180) * v.R; // 가장 작은 걸음이 14px이므로 8px 안이면 다 왔다
+    const x = dx * Math.cos((v.lat * Math.PI) / 180) * px, y = dy * px, side = Math.abs(x) >= 8;
+    if (!side && Math.abs(y) < 8) return;
+    await page.keyboard.press((Math.abs(side ? x : y) > 60 ? '' : 'Shift+') + (side ? (x > 0 ? 'ArrowRight' : 'ArrowLeft') : y > 0 ? 'ArrowUp' : 'ArrowDown'));
   }
-  await expect(page.locator('#reticle')).toBeVisible();
+}
+async function choose(page: Page, c: (typeof countries)[0]) {
+  for (let n = 0; n < 6; n++) {
+    await steer(page, c);
+    await page.keyboard.press('Enter');
+    if ((await page.locator(globe).getAttribute('data-tap')) !== 'zoom') return;
+    await idle(page);
+  }
+}
+const asked = (page: Page, kind: string) => page.waitForFunction((k) => document.body.dataset.kind === k && !window.wm.flying(), kind, { timeout: 15_000 });
+
+for (const still of [false, true]) test(`키보드만으로 다섯 문제를 끝까지 푼다${still ? ' (움직임 줄이기)' : ''}`, async ({ page }) => {
+  await open(page, 'CHN,flag:EGY,capital:NPL,light:IND,population:IND-JPN-KOR-MNG', still);
+  for (const [kind, iso] of [['name', 'CHN'], ['flag', 'EGY'], ['capital', 'NPL'], ['light', 'IND']] as const) {
+    await asked(page, kind);
+    if (kind === 'flag' || kind === 'light') await expect.poll(() => page.locator('#picture').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(480);
+    await choose(page, by(iso));
+    await expect(page.locator('#reticle')).toBeVisible();
+    expect(await picked(page), iso).toBe(String(by(iso).id));
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#name')).toHaveText(by(iso).name);
+  }
+  await asked(page, 'population');
+  if (still) for (const iso of ['IND', 'JPN', 'KOR', 'MNG']) { await page.locator('#tags button', { hasText: by(iso).name }).focus(); await page.keyboard.press('Enter'); }
+  else for (const iso of ['IND', 'JPN', 'KOR', 'MNG']) await choose(page, by(iso));
+  await expect(page.locator(globe)).toHaveAttribute('data-order', ['IND', 'JPN', 'KOR', 'MNG'].map((i) => by(i).id).join());
   await page.keyboard.press('Enter');
-  expect(await picked(page)).toBe(String(by('CHN').id));
+  await expect(page.locator('#tags')).toContainText('14억 5,094만명');
+  await expect(page.locator('#ask')).toHaveText('다섯 문제를 모두 맞혀 불을 켰어요', { timeout: 10_000 });
+  await expect(page.locator('#progress li.lit')).toHaveCount(5);
+  // 단추까지 키보드로 간다
+  const mine = page.getByRole('button', { name: '내 지구' });
+  await expect(async () => { await page.keyboard.press('Tab'); await expect(mine).toBeFocused({ timeout: 100 }); }).toPass();
   await page.keyboard.press('Enter');
+  await expect(page.locator('#ask')).toHaveText('194개국 가운데 7곳이 켜져 있어요');
+  if (still) { const lon = await page.evaluate(() => window.wm.view.lon); await page.waitForTimeout(600); expect(await page.evaluate(() => window.wm.view.lon)).toBe(lon); }
+});
+
+test('인구 문제: 이름표를 눌러 순서를 매기고, 다시 누르면 그 번호부터 지운다', async ({ page }) => {
+  await open(page, 'population:IND-MMR-KHM-MNG,KOR');
+  await asked(page, 'population');
+  const tag = async (name: string) => { const b = (await page.locator('#tags button', { hasText: name }).boundingBox())!; await press(page, b.x + b.width - 6, b.y + b.height / 2); };
+  const order = (...isos: string[]) => expect(page.locator(globe)).toHaveAttribute('data-order', isos.map((i) => by(i).id).join());
+  await expect.poll(() => page.locator('#tags img').evaluateAll((all) => all.every((el) => (el as HTMLImageElement).naturalWidth === 480))).toBe(true);
+  for (const n of ['인도', '캄보디아', '미얀마', '몽골']) await tag(n);
+  await order('IND', 'KHM', 'MMR', 'MNG');
+  await tag('캄보디아');
+  await order('IND');
+  for (const n of ['캄보디아', '미얀마', '몽골', '몽골']) await tag(n);
+  await expect(page.locator('#note')).toHaveText('두 나라의 자리가 맞아요. 두 번 남았어요.');
+  for (const n of ['인도', '미얀마', '캄보디아', '몽골', '몽골']) await tag(n);
   await expect(page.locator('#progress li').first()).toHaveClass('lit');
-  await expect(page.locator('#ask')).toHaveText('다섯 나라를 모두 풀었어요', { timeout: 8000 });
+});
+
+test('응답이 끊기면 같은 답을 다시 보내고, 시도는 한 번만 쓴다', async ({ page }) => {
+  await open(page, 'EGY,KOR');
+  const keys: string[] = [];
+  await page.route('**/attempts', async (route) => {
+    keys.push(route.request().postDataJSON().key);
+    const response = await route.fetch(); // 서버에는 닿는다
+    if (keys.length <= 2) await route.abort('connectionreset'); else await route.fulfill({ response });
+  });
+  await pick(page, by('BRA'));
+  const at = await page.evaluate((i) => window.wm.at(i), by('BRA').id);
+  await press(page, at![0], at![1]);
+  await expect(page.locator('#note')).toContainText('브라질을 골랐어요. 정답은 북동쪽으로');
+  await expect(page.locator('#note')).toContainText('두 번 남았어요');
+  expect(keys.length).toBe(3);
+  expect(new Set(keys).size).toBe(1);
+});
+
+test('탭 두 개: 늦은 탭은 시도를 잃지 않고 이어서 푼다. 새로 고쳐도 그대로다', async ({ page, context }) => {
+  await open(page, 'EGY,KOR');
+  // 두 번째 탭은 같은 판을 이어받는다
+  const kept = await page.evaluate(() => ({ ...sessionStorage })), late = await context.newPage();
+  await late.addInitScript((all) => { for (const [k, v] of Object.entries(all)) sessionStorage.setItem(k, v as string); }, kept);
+  await open(late, 'EGY,KOR');
+  const guess = async (p: Page, iso: string) => { await pick(p, by(iso)); const at = await p.evaluate((i) => window.wm.at(i), by(iso).id); await press(p, at![0], at![1]); };
+  await page.bringToFront();
+  await guess(page, 'BRA');
+  await expect(page.locator('#note')).toContainText('두 번 남았어요');
+  await late.bringToFront();
+  await guess(late, 'AUS');
+  await expect(late.locator('#note')).toHaveText('다른 창에서 먼저 답했어요. 여기서 이어서 풀어요.');
+  await guess(late, 'AUS');
+  await expect(late.locator('#note')).toContainText('한 번 남았어요');
+  await late.reload();
+  await expect(late.locator('#note')).toContainText('호주를 골랐어요');
+  await expect(late.locator('#note')).toContainText('한 번 남았어요');
+});
+
+test('문제를 푸는 동안 브라우저가 받은 어떤 응답에도 정답이 없고, 공유 결과에도 없다', async ({ page }) => {
+  const got: string[] = [];
+  page.on('response', async (r) => { if (/\/api\//.test(r.url())) got.push(r.url() + JSON.stringify(r.headers()) + (await r.body().catch(() => '')).toString('latin1') + (await r.text().catch(() => ''))); });
+  await open(page, 'flag:EGY,light:BRA');
+  await asked(page, 'flag');
+  await expect.poll(() => got.length).toBeGreaterThan(1);
+  for (const w of ['이집트', '브라질', 'EGY', 'BRA', 'Egypt', 'light', `:${by('EGY').id},`, `[${by('EGY').id}]`]) expect(got.join('\n'), w).not.toContain(w);
+  for (const iso of ['EGY', 'BRA']) {
+    if (iso === 'BRA') await asked(page, 'light');
+    await pick(page, by(iso));
+    const at = await page.evaluate((i) => window.wm.at(i), by(iso).id);
+    await press(page, at![0], at![1]);
+    await expect(page.locator('#name')).toHaveText(by(iso).name);
+  }
+  await expect(page.getByRole('button', { name: '공유하기' })).toBeVisible({ timeout: 8000 });
+  await page.evaluate(() => { Object.assign(navigator, { share: undefined }); Object.defineProperty(navigator, 'share', { value: undefined }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t: string) => { document.title = t; } } }); });
+  await page.getByRole('button', { name: '공유하기' }).click();
+  await expect(page.locator('#note')).toContainText('결과를 복사했어요');
+  const text = await page.title(), url = text.match(/http\S+/)![0];
+  expect(text).toContain('🌕🌕');
+  await page.goto(url);
+  const html = await page.content();
+  expect(html).toContain('og:image');
+  for (const w of ['이집트', '브라질', 'EGY', 'BRA']) expect(text + html).not.toContain(w);
+  expect(await page.locator('img').evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1200);
 });

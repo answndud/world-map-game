@@ -454,6 +454,33 @@ func TestOthersCannotReadMyPlay(t *testing.T) {
 	}
 }
 
+func TestOnlyNamedFlagsAreShown(t *testing.T) {
+	w := newWorld(t, true)
+	b := w.browser()
+	s := b.start(Start{Test: "population:IND-JPN-KOR-MNG,flag:EGY"})
+	flag := func(no, id int) int {
+		code, _, _ := b.get(fmt.Sprintf("/api/plays/%s/questions/%d/flags/%d", s.ID, no, id))
+		return code
+	}
+	named := map[int]bool{}
+	for _, c := range s.Question.Choices {
+		named[c.ID] = true
+	}
+	for id := range 196 {
+		if want := map[bool]int{true: 200, false: 404}[named[id]]; flag(1, id) != want {
+			t.Fatalf("%d번 나라의 국기: %d", id, flag(1, id))
+		}
+	}
+	if code, _, _ := b.get("/api/plays/" + s.ID + "/questions/1/image"); code != 404 {
+		t.Fatal(code)
+	}
+	b.must(s, w.answer(s))
+	egypt := w.game.atlas.byISO["EGY"]
+	if flag(2, egypt) != 404 || flag(1, s.Question.Choices[0].ID) != 404 {
+		t.Fatal("국기 문제에서 번호로 정답을 확인할 수 있다")
+	}
+}
+
 func TestBadRequests(t *testing.T) {
 	w := newWorld(t, false)
 	b := w.browser()

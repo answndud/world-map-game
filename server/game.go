@@ -504,7 +504,8 @@ func (g *Game) finishQuestion(tx *sql.Tx, p *play, no int, v Verdict) error {
 }
 
 // imageFile 은 지금 푸는 문제의 그림만 준다. 아직 나오지 않은 문제는 없는 것과 똑같이 대답한다.
-func (g *Game) imageFile(ctx context.Context, token, id string, no int) (file string, err error) {
+// choice 가 있으면 인구 문제에서 이름을 보여 준 나라의 국기다. 다른 나라의 국기는 주지 않는다.
+func (g *Game) imageFile(ctx context.Context, token, id string, no, choice int) (file string, err error) {
 	err = read(ctx, g.db, func(tx *sql.Tx) error {
 		p, err := g.open(tx, token, id)
 		if err != nil {
@@ -514,10 +515,18 @@ func (g *Game) imageFile(ctx context.Context, token, id string, no int) (file st
 		if err != nil {
 			return err
 		}
-		if no != cur || q.Kind != kindFlag && q.Kind != kindLight {
+		kind, country := q.Kind, choice
+		switch {
+		case no != cur:
+			return errNoPlay
+		case choice == 0 && (kind == kindFlag || kind == kindLight):
+			country = q.Answer[0]
+		case kind == kindPopulation && slices.Contains(q.Choices, choice):
+			kind = kindFlag
+		default:
 			return errNoPlay
 		}
-		file = fmt.Sprintf("data/questions/%ss/%s.webp", q.Kind, g.atlas.get(q.Answer[0]).ISO3)
+		file = fmt.Sprintf("data/questions/%ss/%s.webp", kind, g.atlas.get(country).ISO3)
 		return nil
 	})
 	return file, err

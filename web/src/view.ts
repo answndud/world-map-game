@@ -53,8 +53,8 @@ export function frame(width: number, height: number) {
   return { home, cx: width / 2, cy: tall ? height * 0.54 : home + 138 };
 }
 
-/** 이름표의 크기. 순위 숫자가 붙을 자리까지 넣는다 */
-export const TAG = { char: 17, pad: 30, height: 34 };
+/** 이름표의 크기. 국기와 순위 숫자가 붙을 자리까지 넣는다 */
+export const TAG = { char: 17, pad: 74, height: 38 };
 
 /**
  * 인구 문제의 네 나라가 한 화면에 들어오는 카메라. 묶음을 만들 때와 화면이 같은 함수를 쓴다.

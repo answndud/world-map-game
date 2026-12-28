@@ -97,7 +97,7 @@ func (s *Server) homeCard(w http.ResponseWriter, r *http.Request) {
 	sendCard(w, s.card.make([]int{100, 65, 100, 35, 100}), "public, max-age=86400")
 }
 
-var counts = [...]string{"", "한", "두", "세", "네", "다섯"}
+var counts = [...]string{"", "한", "두", "세", "네"}
 
 // summary 는 미리보기와 공유 페이지에 쓰는 한 줄이다. web/src/share.ts 와 같은 말을 쓴다.
 func (v Shared) Summary() string {
@@ -107,10 +107,13 @@ func (v Shared) Summary() string {
 			n++
 		}
 	}
+	if n == len(v.Levels) {
+		return "다섯 문제를 모두 맞혀 불을 켰어요."
+	}
 	if n == 0 {
 		return "오늘은 지구가 캄캄했어요."
 	}
-	return fmt.Sprintf("다섯 문제 가운데 %s 문제를 맞혀 불을 켰어요.", counts[min(n, 5)])
+	return fmt.Sprintf("다섯 문제 가운데 %s 문제를 맞혀 불을 켰어요.", counts[n])
 }
 
 func (v Shared) Moons() string {
@@ -155,7 +158,7 @@ var sharePage = template.Must(template.New("share").Parse(`<!doctype html>
 :root { color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
 body { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 18px; padding: 32px 24px; background: #000102; color: #dfe8f8; font-family: Batang, 'Apple SD Gothic Neo', serif; text-align: center; word-break: keep-all; }
-img { width: min(100vw, 900px); height: auto; margin: 0 -24px; mask: radial-gradient(closest-side, #000 62%, transparent); }
+img { width: min(100vw, 900px); height: auto; margin: 0 -24px -10px; mask: radial-gradient(closest-side, #000 62%, transparent); }
 h1 { font-size: clamp(27px, 3.4vw, 42px); font-weight: 400; letter-spacing: -.02em; }
 p { font-size: 18px; line-height: 1.6; color: #aebddb; }
 a { margin-top: 10px; padding: 14px 28px; border: 1px solid #4a5b7a; border-radius: 99px; color: #dfe8f8; font-size: 18px; text-decoration: none; }

@@ -19,6 +19,37 @@ header {
 h1 { font-size: clamp(27px, 3.1vw, 44px); font-weight: 400; letter-spacing: -.02em; line-height: 1.3; word-break: keep-all; text-wrap: balance; }
 #note { margin-top: 10px; min-height: 3em; font-size: 17px; line-height: 1.5; color: var(--dim); word-break: keep-all; text-wrap: balance; }
 
+#picture { display: block; margin: 14px auto 0; width: auto; user-select: none; -webkit-user-select: none; }
+#picture[hidden] { display: none; }
+[data-kind=flag] #picture { height: clamp(76px, 11vh, 104px); filter: drop-shadow(0 0 14px #04060a) brightness(.92); }
+/* 불빛 그림은 회색이다. 검은 바탕은 밤하늘에 녹이고 차가운 색을 입혀 아직 켜지지 않은 불빛으로 보이게 한다 */
+[data-kind=light] #picture { height: min(24vh, 200px); filter: sepia(1) hue-rotate(178deg) saturate(1.5) brightness(1.2); }
+[data-kind=light] header { mix-blend-mode: screen; }
+
+#tags button {
+  border: 0; color: inherit; font-family: inherit;
+  position: fixed; left: 0; top: 0; display: grid; justify-items: center; padding: 6px 12px; border-radius: 20px; pointer-events: none; white-space: nowrap;
+  font-size: 17px; line-height: 26px; background: #0a1322e6; box-shadow: 0 0 0 1px #4a5b7a;
+}
+#tags button > span { display: flex; align-items: center; gap: 8px; }
+#tags button.on { box-shadow: 0 0 0 1.5px #a9c8ff; }
+#tags button:focus-visible { outline: 2px solid #cfe0ff; outline-offset: 3px; }
+#tags img { width: 27px; height: 18px; object-fit: contain; }
+#tags b { font-weight: 400; color: #a9c8ff; }
+#tags b:empty { display: none; }
+#tags small { font-size: 14px; line-height: 18px; color: var(--dim); }
+
+#actions { position: fixed; inset: auto 0 max(58px, calc(env(safe-area-inset-bottom) + 46px)); display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 0 20px; pointer-events: none; }
+#actions button {
+  pointer-events: auto; min-height: 46px; padding: 0 22px; border: 1px solid #4a5b7a; border-radius: 99px; background: #0a1322d9; color: var(--ink);
+  font: inherit; font-size: 17px; cursor: pointer; transition: border-color .2s;
+}
+#actions button:hover { border-color: #cfe0ff; }
+#actions button:focus-visible { outline: 2px solid #cfe0ff; outline-offset: 3px; }
+[data-mode=mine] #actions { bottom: max(30px, calc(env(safe-area-inset-bottom) + 18px)); }
+[data-mode=endless] #actions { inset: auto auto max(14px, calc(env(safe-area-inset-bottom) + 6px)) 0; padding: 0 0 0 14px; }
+[data-mode=endless] #actions button { border-color: transparent; background: none; color: var(--dim); font-size: 16px; padding: 0 10px; }
+
 #name {
   position: fixed; left: 0; top: 0; pointer-events: none; opacity: 0; white-space: nowrap;
   font-size: clamp(24px, 2.4vw, 34px); letter-spacing: .02em; text-shadow: 0 0 20px #04060a, 0 0 8px #04060a, 0 1px 2px #04060a;

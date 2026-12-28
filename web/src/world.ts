@@ -96,16 +96,22 @@ export type Tap =
   | { kind: 'zoom'; at: Vec3; R: number }
   | { kind: 'none' };
 
+/** 이름표와 그 네 변의 화면 좌표 */
+export type Tag = { i: number; box: [number, number, number, number] };
+
 /**
  * 누른 곳을 해석한다. 정답이 무엇인지는 전혀 보지 않는다.
  * 손가락 폭 안에 작은 나라가 다른 나라와 겹치면 고르지 않고 구분될 만큼 확대한다.
+ * among은 화면에 이름표를 보여 준 나라들이다. 있으면 그 가운데서만 찾고, 이름표를 눌러도 그 나라로 본다.
  */
-export function resolveTap(world: World, view: View, x: number, y: number, radius: number, selected?: number): Tap {
+export function resolveTap(world: World, view: View, x: number, y: number, radius: number, selected?: number, among?: readonly Tag[]): Tap {
   const at = unproject(view, x, y);
+  const tag = among?.find(({ box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3]);
+  if (tag) return { kind: 'country', i: tag.i, at: toVec(...world.byId.get(tag.i)!.center) };
   if (!at) return { kind: 'none' };
   const [lon, lat] = toLonLat(at), reach = radius / view.R;
   const near: { area: Area; d: number }[] = [];
-  for (const area of world.areas) {
+  for (const area of among ? among.map(({ i }) => world.byId.get(i)!) : world.areas) {
     let d = distanceTo(area, lon, lat, reach);
     if (d > 0 && area.size * view.R < DOT_PX) {
       const [clon, clat] = area.center, dx = Math.abs(clon - lon);

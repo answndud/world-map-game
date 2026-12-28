@@ -30,6 +30,7 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("POST /api/plays", s.start)
 	mux.HandleFunc("POST /api/plays/{id}/attempts", s.attempt)
 	mux.HandleFunc("GET /api/plays/{id}/questions/{no}/image", s.image)
+	mux.HandleFunc("GET /api/plays/{id}/questions/{no}/flags/{country}", s.image)
 	mux.HandleFunc("GET /api/globe", s.globe)
 	mux.HandleFunc("GET /s/{share}", s.share)
 	mux.HandleFunc("GET /og.jpg", s.homeCard)
@@ -139,11 +140,17 @@ func (s *Server) attempt(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) image(w http.ResponseWriter, r *http.Request) {
 	no, err := strconv.Atoi(r.PathValue("no"))
+	choice := 0
+	if c := r.PathValue("country"); c != "" && err == nil {
+		if choice, err = strconv.Atoi(c); choice < 1 {
+			no = 0
+		}
+	}
 	if err != nil || no < 1 {
 		refuse(w, errNoPlay, nil)
 		return
 	}
-	name, err := s.game.imageFile(r.Context(), token(r), r.PathValue("id"), no)
+	name, err := s.game.imageFile(r.Context(), token(r), r.PathValue("id"), no, choice)
 	if err != nil {
 		refuse(w, err, nil)
 		return
@@ -154,6 +161,7 @@ func (s *Server) image(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/webp")
+	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 	w.Header().Set("Cache-Control", "no-store")
 	w.Write(b)
 }

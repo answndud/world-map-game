@@ -6,15 +6,16 @@
     "node": ">=24"
   },
   "scripts": {
-    "dev": "vite --mode test",
-    "build": "vite build",
+    "dev": "node tools/dev.mjs",
+    "build": "vite build --logLevel warn && node tools/compress.mjs",
     "font": "node tools/build-font.mjs",
     "data": "tools/fetch-raw.sh && node tools/build-data.mjs && node tools/build-population.mjs && node tools/build-font.mjs",
     "shot": "node tools/shot.mjs",
-    "test": "tsc && node --test tests/*.test.ts",
-    "size": "vite build --logLevel warn && node tools/check-size.mjs",
+    "test": "tsc && go vet ./... && go test ./... && node --test tests/*.test.ts",
+    "size": "npm run build && node tools/check-size.mjs && node --test tests/built/*.test.ts",
     "browser": "playwright test",
     "check": "npm test && npm run size && npm run browser",
+    "release": "npm run build && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags release -trimpath -ldflags=-s -o bin/worldmap ./server",
     "fps": "node tools/measure-fps.mjs"
   },
   "devDependencies": {

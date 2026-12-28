@@ -93,11 +93,11 @@ export class Globe {
     this.filter(gl.NEAREST, gl.NEAREST, gl.CLAMP_TO_EDGE);
   }
 
-  setPicked(area: Area) {
-    this.fill(this.picked, segments(outline(area).map((points) => ({ points }))));
+  setPicked(areas: Area[]) {
+    this.fill(this.picked, segments(areas.flatMap(outline).map((points) => ({ points }))));
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.mark.buf);
-    this.gl.bufferData(this.gl.ARRAY_BUFFER, dotData([area]), this.gl.STATIC_DRAW);
-    this.mark.count = 1;
+    this.gl.bufferData(this.gl.ARRAY_BUFFER, dotData(areas), this.gl.STATIC_DRAW);
+    this.mark.count = areas.length;
   }
   setHint(lines: Overlay[]) { this.fill(this.hint, segments(lines)); }
 
