@@ -15,8 +15,9 @@
 
 ## 처음 한 번
 
+1. `deploy/server` 파일에 `사용자@서버 -i 키파일` 처럼 ssh에 줄 값을 한 줄로 적는다. git에는 올라가지 않는다.
 1. VPS에 `mkdir -m 700 ~/worldmap` 하고, 아래처럼 VPS에 올린다. 아직 공개되지 않는다.
-2. Cloudflare 대시보드의 Workers VPC에서 터널을 만든다. 토큰은 서버의 `tunnel.token` 에 직접 넣고 저장소나 대화에 적지 않는다. 그 뒤 `worldmap.sh start`.
+2. Cloudflare 대시보드의 Workers VPC에서 터널을 만든다. 토큰은 `deploy/token.sh` 로 넣고 저장소나 대화에 적지 않는다.
 3. 터널에 VPC Service를 만들고, 나온 ID를 `edge/gate/wrangler.jsonc` 의 `service_id` 에 적는다.
    `npx wrangler@4.177.0 vpc service create worldmapgame --type http --tunnel-id 터널ID --hostname game.internal --http-port 8080`
 4. `cd edge/gate && npx wrangler@4.177.0 deploy`
@@ -29,7 +30,7 @@
 커밋한 뒤 이 Mac에서 서버, 화면 순으로 올린다. 서버는 올리기 전에 백업하고, 켜지지 않으면 쓰던 버전으로 돌아간다.
 
 ```bash
-deploy/push.sh 사용자@서버 -i 키파일
+deploy/push.sh
 ```
 
 ```bash
