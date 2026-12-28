@@ -37,11 +37,8 @@ test('지도를 끝내 못 받으면 연결 문제라고 알리고 다시 받게
   await page.route('**/map/land.webp', (route) => route.abort());
   await page.goto('/?coarse=0.2');
   await expect(page.locator('#ask')).toHaveText('지도를 받지 못했어요', { timeout: 25_000 });
-  // 뒤에서 보이지 않는 지구를 계속 그리지 않는다
-  const drawn = await page.evaluate(() => window.wm.drawn());
-  await page.waitForTimeout(1000);
-  expect(await page.evaluate(() => window.wm.drawn()) - drawn).toBeLessThan(3);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // 보이지 않는 지구를 그리느라 단추가 늦게 눌리면 안 된다
+  expect(await page.evaluate(() => window.wm.drawn())).toBe(0);
   await page.unroute('**/map/land.webp');
   await page.getByRole('button', { name: '다시 받기' }).click();
   await page.waitForSelector('canvas.ready');

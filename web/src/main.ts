@@ -45,15 +45,16 @@ function tick(now: number) {
   for (const a of animations) { if (!a(now)) animations.delete(a); dirty = true; }
   if (dirty) {
     dirty = false;
-    globe.draw(view, waves, fx);
+    if (shown) { globe.draw(view, waves, fx); drawn++; }
     shade.style.opacity = String(Math.min(1, Math.max(picture.hidden ? 0 : 0.7, (view.R / baseR - 1.05) * 3))); // 확대하거나 그림이 있으면 땅과 글자가 겹친다
     placeName();
     placeTags();
-    drawn++;
   }
   frame = spin.x || spin.y || animations.size || dirty ? requestAnimationFrame(tick) : 0;
 }
 let drawn = 0;
+// 지도를 다 받기 전에는 그리지 않는다. 보이지 않는 캔버스는 브라우저가 속도를 맞춰 주지 않아, 느린 그래픽카드에 일이 끝없이 밀린다
+let shown = false;
 
 const ease = (t: number) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
 let flight: Animation | null = null, turning: Animation | null = null;
@@ -693,6 +694,7 @@ async function start() {
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   await Promise.race([first, wait(4000)]); // 서버가 늦어도 지구는 보여 준다
+  shown = true;
   invalidate();
   canvas.classList.add('ready');
   canvas.focus({ preventScroll: true });
