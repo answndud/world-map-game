@@ -1,0 +1,29 @@
+{
+  "name": "world-map-game",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite --mode test",
+    "build": "vite build",
+    "font": "node tools/build-font.mjs",
+    "data": "tools/fetch-raw.sh && node tools/build-data.mjs && node tools/build-font.mjs",
+    "shot": "node tools/shot.mjs",
+    "test": "tsc && node --test tests/*.test.ts",
+    "size": "vite build --logLevel warn && node tools/check-size.mjs",
+    "browser": "playwright test",
+    "check": "npm test && npm run size && npm run browser",
+    "fps": "node tools/measure-fps.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "mapshaper": "^0.8.37",
+    "sharp": "^0.35.6",
+    "subset-font": "^2.10.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

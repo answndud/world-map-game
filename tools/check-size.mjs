@@ -1,0 +1,22 @@
+// 빌드 결과에서 첫 플레이까지 내려받는 양을 잰다. 글자 파일은 brotli로 보낸다고 본다.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { brotliCompressSync } from 'node:zlib';
+
+const dist = 'web/dist', KB = 1024;
+const files = readdirSync(dist, { recursive: true }).map(String).filter((f) => statSync(`${dist}/${f}`).isFile());
+const sent = (f) => { const b = readFileSync(`${dist}/${f}`); return /\.(js|css|html|json)$/.test(f) ? brotliCompressSync(b).length : b.length; };
+const later = files.filter((f) => /-hi\.|\.txt$/.test(f)), first = files.filter((f) => !later.includes(f));
+const biggest = Math.max(...['flags', 'lights'].flatMap((d) => readdirSync(`data/questions/${d}`).map((f) => statSync(`data/questions/${d}/${f}`).size)));
+const sum = (a) => a.reduce((s, f) => s + sent(f), 0);
+const js = sum(first.filter((f) => f.endsWith('.js'))), total = sum(first) + biggest;
+
+for (const f of first) console.log(`${(sent(f) / KB).toFixed(1).padStart(8)}KB  ${f}`);
+console.log(`${(biggest / KB).toFixed(1).padStart(8)}KB  가장 큰 문제 그림\n`);
+console.log(`첫 플레이 ${(total / KB).toFixed(0)}KB / 1536KB, JavaScript ${(js / KB).toFixed(1)}KB / 100KB, 나중에 받는 그림 ${(sum(later) / KB).toFixed(0)}KB`);
+
+const bad = [];
+if (total > 1536 * KB) bad.push('첫 플레이 용량 초과');
+if (js > 100 * KB) bad.push('JavaScript 용량 초과');
+if (files.some((f) => /questions|flags/.test(f))) bad.push('문제 그림이 공개 파일에 섞여 있음');
+if (first.some((f) => f.endsWith('.js') && readFileSync(`${dist}/${f}`, 'utf8').includes('wm:{'))) bad.push('검사용 코드가 배포본에 들어감');
+if (bad.length) { console.error(bad.join('\n')); process.exit(1); }
