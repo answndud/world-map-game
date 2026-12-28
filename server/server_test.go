@@ -295,13 +295,14 @@ func TestTwoTabs(t *testing.T) {
 	if code != 409 || st.Question.Attempt != 2 || st.Question.Wrong[0].Guess[0] != 1 {
 		t.Fatalf("%d %s", code, body)
 	}
-	// 받은 상태로 이어서 풀 수 있고, 이미 틀린 답은 시도를 쓰지 않는다
-	code, body = b.send(st, []int{1}, "")
-	if code != 422 || parse[refusal](t, body).State.Question.Attempt != 2 {
-		t.Fatalf("%d %s", code, body)
+	// 받은 상태로 이어서 풀 수 있고, 이미 틀린 나라를 다시 고르면 또 한 번 틀린다
+	again := b.must(st, []int{1})
+	if again.Verdict.Result != "wrong" || again.Verdict.Left != 1 {
+		t.Fatalf("%+v", again.Verdict)
 	}
-	if v := b.must(st, w.answer(st)); v.Verdict.Level != 65 {
-		t.Fatalf("두 번째 시도의 밝기 %d", v.Verdict.Level)
+	st = again.State
+	if v := b.must(st, w.answer(st)); v.Verdict.Level != 35 {
+		t.Fatalf("세 번째 시도의 밝기 %d", v.Verdict.Level)
 	}
 	// 먼저 탭이 다음 문제로 넘어간 뒤에 온 답도 받지 않는다
 	if code, _ = b.send(st, []int{3}, ""); code != 409 {
@@ -767,7 +768,7 @@ func TestHints(t *testing.T) {
 			if from.ID == to.ID {
 				continue
 			}
-			if h := hintFrom(from.Center, to.Center); h.Km < 100 || h.Km < 1000 && h.Km%100 != 0 || h.Km > 1000 && h.Km%500 != 0 || h.Bearing%45 != 0 {
+			if h := hintFrom(from.Center, to.Center); h.Km < 100 || h.Km < 1000 && h.Km%100 != 0 || h.Km > 1000 && h.Km%500 != 0 {
 				t.Fatalf("%s → %s: %+v", from.Name, to.Name, h)
 			}
 		}

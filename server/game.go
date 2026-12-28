@@ -29,7 +29,6 @@ var (
 	errNoPlay   = errors.New("no-play")  // 없는 판이거나 남의 판
 	errExpired  = errors.New("expired")  // 다음 날 자정이 지난 판
 	errConflict = errors.New("conflict") // 다른 탭이 먼저 답했다
-	errRepeated = errors.New("repeated") // 이미 틀린 답
 	errInvalid  = errors.New("invalid")
 	errCrowded  = errors.New("crowded") // 한 주소에서 새 참가자가 너무 많이 왔다
 )
@@ -438,16 +437,6 @@ func (g *Game) submit(ctx context.Context, token, id string, req Attempt) (respo
 		if !validAnswer(q, req.Answer) {
 			return errInvalid
 		}
-		var again bool
-		if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM attempt WHERE play = ? AND no = ? AND answer = ?)`, p.id, no, toJSON(req.Answer)).Scan(&again); err != nil {
-			return err
-		}
-		if again {
-			refused = errRepeated
-			now, err = g.state(tx, p)
-			return err
-		}
-
 		v := g.judge(q, req.Answer, req.Attempt)
 		if _, err := tx.Exec(`INSERT INTO attempt (play, no, attempt, key, answer, verdict, response, created_at) VALUES (?, ?, ?, ?, ?, ?, '', ?)`,
 			p.id, no, req.Attempt, req.Key, toJSON(req.Answer), toJSON(v), g.now().Unix()); err != nil {

@@ -101,10 +101,10 @@ test('틀리면 단서를 주고, 세 번 틀리면 정답을 보여 준 뒤 넘
   const guess = async (iso: string) => { await pick(page, by(iso)); await page.keyboard.press('Escape'); await pick(page, by(iso)); const p = await page.evaluate((i) => window.wm.at(i), by(iso).id); await press(page, p![0], p![1]); };
   await guess('FRA');
   await expect(page.locator('#note')).toContainText('프랑스를 골랐어요. 정답은 남동쪽으로 약 3,500km. 두 번 남았어요.');
+  // 지구에는 표시가 남지 않고, 같은 나라를 다시 고르면 또 한 번 틀린다
+  expect(await picked(page)).toBeFalsy();
   await guess('FRA');
-  await expect(page.locator('#note')).toContainText('이미 골랐던');
-  await guess('BRA');
-  await expect(page.locator('#note')).toContainText('한 번 남았어요');
+  await expect(page.locator('#note')).toContainText('프랑스를 골랐어요. 정답은 남동쪽으로 약 3,500km. 한 번 남았어요.');
   await guess('AUS');
   await expect(page.locator('#name')).toHaveText('이집트');
   await expect(page.locator('#progress li').first()).toHaveClass('dark');
@@ -251,11 +251,12 @@ test('처음에 게임을 고르고, 고른 종류만 나오고, 그만두면 �
   await expect(page.locator('#ask')).toHaveText('어떤 게임을 할까요?');
   await expect(page.locator('#progress li')).toHaveCount(0);
   const { width, height } = page.viewportSize()!, header = (await page.locator('header').boundingBox())!;
+  await expect(page.locator('#actions button')).toHaveCount(4);
   for (const b of await page.locator('#actions button').all()) {
     const r = (await b.boundingBox())!;
     expect(r.x >= 0 && r.x + r.width <= width && r.y > header.y + header.height && r.y + r.height <= height).toBe(true);
   }
-  for (const [name, kind] of [['나라 찾기', 'name'], ['국기 맞히기', 'flag'], ['수도 맞히기', 'capital'], ['불빛 맞히기', 'light'], ['인구 순서', 'population']] as const) {
+  for (const [name, kind] of [['나라 찾기', 'name'], ['국기 맞히기', 'flag'], ['수도 맞히기', 'capital']] as const) {
     await page.getByRole('button', { name }).click();
     await expect(page.locator('body')).toHaveAttribute('data-kind', kind);
     await expect(page.locator('#progress li')).toHaveCount(5);

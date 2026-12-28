@@ -2,7 +2,7 @@
 export type Kind = 'daily' | 'endless';
 export type Named = { id: number; name: string; population?: number };
 /** 정답을 그대로 드러내지 않도록 서버가 뭉갠 거리와 방향 */
-export type Hint = { bearing: number; direction: string; km: number };
+export type Hint = { direction: string; km: number };
 export type Verdict = {
   result: 'correct' | 'wrong' | 'failed'; level: number; guess: number[]; left: number;
   name?: string; hint?: Hint; placed?: number; countries?: Named[];

@@ -88,7 +88,7 @@ func refuse(w http.ResponseWriter, err error, state *State) {
 	for _, known := range []struct {
 		err    error
 		status int
-	}{{errNoPlay, 404}, {errExpired, 410}, {errConflict, 409}, {errRepeated, 422}, {errInvalid, 400}, {errCrowded, 429}} {
+	}{{errNoPlay, 404}, {errExpired, 410}, {errConflict, 409}, {errInvalid, 400}, {errCrowded, 429}} {
 		if errors.Is(err, known.err) {
 			reply(w, known.status, toJSON(refusal{known.err.Error(), state}))
 			return

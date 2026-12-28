@@ -1,5 +1,5 @@
 import { Globe, type Wave } from './globe.ts';
-import { answer, begin, myGlobe, Refused, TEST, type Hint, type Lit, type Named, type Question, type State, type Verdict } from './api.ts';
+import { answer, begin, myGlobe, Refused, TEST, type Lit, type Named, type State, type Verdict } from './api.ts';
 import { share, summary } from './share.ts';
 import { play as sound, soundOn, toggleSound } from './sound.ts';
 import { clampLat, frame as frameOf, groupView, MAX_R, project, RAD, toLonLat, toVec, unproject, wrapLon, type Vec3, type View } from './view.ts';
@@ -97,7 +97,7 @@ function zoomAt(x: number, y: number, factor: number) {
 }
 
 // ── 놀이 ────────────────────────────────────────────────
-type Mode = 'home' | 'daily' | 'endless' | 'mine' | Question['kind']; // 문제 종류면 그 종류만 끝없이 푼다
+type Mode = 'home' | 'daily' | 'mine' | 'name' | 'flag' | 'capital'; // 문제 종류면 그 종류만 끝없이 푼다
 let mode: Mode = 'home', play: State | null = null, visit = 0; // visit: 화면을 옮기면 앞 화면의 연출이 이어지지 않게 한다
 let selected: number | undefined, order: number[] = [], busy = true, everPicked = false;
 let tag: Vec3 | null = null, tagTop: Vec3 | null = null;
@@ -131,8 +131,6 @@ function outlineAll(ids: number[]) {
   fadeTo('picked', 1, 160);
 }
 
-const alreadyWrong = (guess: number[]) => play!.question!.wrong.some((w) => String(w.guess) === String(guess));
-
 function onTap(x: number, y: number, radius: number) {
   const q = play?.question, browsing = mode === 'mine' || mode === 'home' || play?.done;
   if (busy) return;
@@ -155,13 +153,11 @@ function onTap(x: number, y: number, radius: number) {
       note.textContent = name ? '' : '아직 켜지 않은 나라예요.';
       return;
     }
-    if (fx.hint) fadeTo('hint', 0, 250);
-    if (alreadyWrong([tap.i])) note.textContent = '이미 골랐던 나라예요.';
-    else note.textContent = everPicked ? '' : '한 번 더 누르면 확정돼요.';
+    note.textContent = everPicked ? '' : '한 번 더 누르면 확정돼요.';
     everPicked = true;
     return;
   }
-  if (!alreadyWrong([tap.i])) void confirm([tap.i], tap.at);
+  void confirm([tap.i], tap.at);
 }
 
 /** 인구 문제: 누를 때마다 번호가 붙고, 붙은 나라를 다시 누르면 그 번호부터 지운다 */
@@ -177,10 +173,10 @@ function onOrderTap(x: number, y: number, radius: number) {
 function putNext(i: number, at: Vec3) {
   if (busy) return;
   const k = order.indexOf(i);
-  if (k === 3) { if (!alreadyWrong(order)) void confirm(order, at); return; }
+  if (k === 3) return void confirm(order, at);
   setOrder(k < 0 ? [...order, i] : order.slice(0, k));
   sound('pick');
-  note.textContent = order.length < 4 ? orderNote() : alreadyWrong(order) ? '이미 답했던 순서예요. 바꿀 나라를 누르면 그 번호부터 지워져요.' : '마지막 나라를 한 번 더 누르면 확정돼요.';
+  note.textContent = order.length < 4 ? orderNote() : '마지막 나라를 한 번 더 누르면 확정돼요.';
 }
 const orderNote = () => ['가장 많은 나라부터 눌러 보세요.', '두 번째로 많은 나라는요?', '세 번째로 많은 나라는요?', '남은 나라를 눌러 주세요.'][order.length]!;
 function setOrder(ids: number[]) {
@@ -289,18 +285,17 @@ function refused(error: unknown) {
     play = error.state;
     relight();
     next();
-    note.textContent = error.reason === 'late' ? '앞서 보낸 답이 먼저 도착했어요. 여기서 이어서 풀어요.' : error.reason === 'conflict' ? '다른 창에서 먼저 답했어요. 여기서 이어서 풀어요.' : '이미 답한 적이 있어요.';
+    note.textContent = error.reason === 'late' ? '앞서 보낸 답이 먼저 도착했어요. 여기서 이어서 풀어요.' : '다른 창에서 먼저 답했어요. 여기서 이어서 풀어요.';
     return;
   }
   void open(mode).then(() => { note.textContent = error.reason === 'expired' ? '시간이 지나 새 문제로 바뀌었어요.' : '판을 다시 불러왔어요.'; });
 }
 
+/** 글로만 알려 준다. 지구에는 표시를 남기지 않아서, 어디를 골랐는지 스스로 기억해야 한다 */
 function showWrong(v: Verdict) {
   const left = v.left === 2 ? '두' : '한';
-  if (v.hint) {
-    showHint(v.guess[0]!, v.hint);
-    note.textContent = `${v.name}${object(v.name!)} 골랐어요. 정답은 ${v.hint.direction}쪽으로 약 ${v.hint.km.toLocaleString('ko')}km. ${left} 번 남았어요.`;
-  } else note.textContent = `${v.placed ? `${v.placed === 1 ? '한' : '두'} 나라의 자리가 맞아요.` : '제자리에 놓인 나라가 없어요.'} ${left} 번 남았어요.`;
+  if (v.hint) note.textContent = `${v.name}${object(v.name!)} 골랐어요. 정답은 ${v.hint.direction}쪽으로 약 ${v.hint.km.toLocaleString('ko')}km. ${left} 번 남았어요.`;
+  else note.textContent = `${v.placed ? `${v.placed === 1 ? '한' : '두'} 나라의 자리가 맞아요.` : '제자리에 놓인 나라가 없어요.'} ${left} 번 남았어요.`;
 }
 
 /** 그 나라가 화면에 알맞게 들어오는 크기 */
@@ -330,21 +325,6 @@ function light(i: number, at: Vec3, level: number, delay = 0) {
     globe.setLit(lit);
     return false;
   });
-}
-
-function showHint(i: number, hint: Hint) {
-  const [lon, lat] = world.byId.get(i)!.center;
-  if (hint.km >= 1000 && view.R > baseR * 1.6) flyTo({ R: baseR * 1.25 }, 900);
-  const len = Math.min(0.55, 170 / Math.min(view.R, baseR * 1.25)), b = hint.bearing * RAD, p: number[] = [];
-  const start = lat * RAD;
-  for (let k = 0; k <= 40; k++) {
-    const d = (len * k) / 40, y = Math.asin(Math.sin(start) * Math.cos(d) + Math.cos(start) * Math.sin(d) * Math.cos(b));
-    const x = lon * RAD + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(start), Math.cos(d) - Math.sin(start) * Math.sin(y));
-    p.push(wrapLon(x / RAD), y / RAD);
-  }
-  globe.setHint([{ points: p, fade: true }]);
-  fx.hint = 0;
-  fadeTo('hint', 1, 500);
 }
 
 function showName(text: string, i: number) {
@@ -488,7 +468,7 @@ const soundButton = (): Button => [soundOn() ? '소리 끄기' : '소리 켜기'
 
 const go = (to: Mode) => { location.hash = to; };
 addEventListener('hashchange', () => void open(where()));
-const modes: Mode[] = ['home', 'daily', 'endless', 'mine', 'name', 'flag', 'capital', 'light', 'population'];
+const modes: Mode[] = ['home', 'daily', 'mine', 'name', 'flag', 'capital'];
 const where = (): Mode => modes.find((m) => location.hash === `#${m}`) ?? (TEST ? 'daily' : 'home');
 
 /** 화면을 옮긴다. 서버에 닿지 않으면 닿을 때까지 다시 묻는다 */
@@ -506,7 +486,7 @@ async function open(to: Mode) {
   let mine: Lit[] | undefined, total = 0, state: State | null = null;
   for (;;) {
     try {
-      const [a, b] = await Promise.all([to === 'mine' ? null : to === 'daily' || to === 'endless' ? begin(to) : begin('endless', to), to === 'daily' ? null : myGlobe()]);
+      const [a, b] = await Promise.all([to === 'mine' ? null : to === 'daily' ? begin(to) : begin('endless', to), to === 'daily' ? null : myGlobe()]);
       state = a; mine = b?.lit; total = b?.total ?? 0;
       break;
     } catch (error) {
@@ -541,10 +521,8 @@ function showHome(here: number) {
   ask.textContent = '어떤 게임을 할까요?';
   note.textContent = '맞히면 그 나라에 불이 켜져요.';
   buttons([
-    ['오늘의 지구', () => go('daily'), '매일 새로운 다섯 문제'], ['나라 찾기', () => go('name'), '이름을 보고 찾기'],
+    ['오늘의 지구', () => go('daily'), '하루 한 번 다섯 문제'], ['나라 찾기', () => go('name'), '이름을 보고 찾기'],
     ['국기 맞히기', () => go('flag'), '국기를 보고 찾기'], ['수도 맞히기', () => go('capital'), '수도를 보고 찾기'],
-    ['불빛 맞히기', () => go('light'), '밤 불빛을 보고 찾기'], ['인구 순서', () => go('population'), '네 나라를 많은 순서로'],
-    ['모두 섞기', () => go('endless'), '다섯 가지를 끝없이'], ['내 지구', () => go('mine'), '지금까지 켠 나라'],
   ]);
   actions.className = 'menu';
   showAround([HOME]);

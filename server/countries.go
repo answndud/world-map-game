@@ -45,7 +45,6 @@ func (a *Atlas) get(id int) *Country { return &a.Countries[id-1] }
 
 // Hint 는 정답을 바로 집어낼 수 없게 뭉갠 거리와 방향이다.
 type Hint struct {
-	Bearing   int    `json:"bearing"`
 	Direction string `json:"direction"`
 	Km        int    `json:"km"`
 }
@@ -63,5 +62,5 @@ func hintFrom(from, to [2]float64) Hint {
 	if km < 1000 {
 		step = 100
 	}
-	return Hint{Bearing: k * 45, Direction: directions[k], Km: max(100, int(math.Round(km/step)*step))}
+	return Hint{Direction: directions[k], Km: max(100, int(math.Round(km/step)*step))}
 }

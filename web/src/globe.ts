@@ -5,7 +5,7 @@ import { COUNTRY_COUNT, DOT_PX, outline, type Area, type World } from './world.t
 type Program = { p: WebGLProgram; u: (name: string) => WebGLUniformLocation | null };
 type Lines = { vao: WebGLVertexArrayObject; buf: WebGLBuffer; count: number };
 export type Wave = { id: number; from: Vec3; radius: number; level: number; ring: number; width: number };
-export type Overlay = { points: ArrayLike<number>; fade?: boolean };
+export type Overlay = { points: ArrayLike<number> };
 
 const BLUE: [number, number, number] = [0.55, 0.74, 1];
 
@@ -307,10 +307,9 @@ const dotData = (areas: Area[]) => Float32Array.from(areas.flatMap((a) => [...to
 
 function segments(lines: Overlay[]) {
   const out: number[] = [];
-  for (const { points: p, fade } of lines) for (let k = 2; k < p.length; k += 2) {
+  for (const { points: p } of lines) for (let k = 2; k < p.length; k += 2) {
     if (Math.abs(p[k - 2]!) > 179.99 && Math.abs(p[k]!) > 179.99) continue;
-    const t = (q: number) => (fade ? Math.pow(1 - q / (p.length - 2), 1.4) : 1);
-    out.push(...toVec(p[k - 2]!, p[k - 1]!), ...toVec(p[k]!, p[k + 1]!), t(k - 2), t(k));
+    out.push(...toVec(p[k - 2]!, p[k - 1]!), ...toVec(p[k]!, p[k + 1]!), 1, 1);
   }
   return Float32Array.from(out);
 }
