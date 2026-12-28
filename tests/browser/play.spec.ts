@@ -139,7 +139,7 @@ for (const still of [false, true]) test(`키보드만으로 다섯 문제를 끝
   await expect(async () => { await page.keyboard.press('Tab'); await expect(mine).toBeFocused({ timeout: 100 }); }).toPass();
   await page.keyboard.press('Enter');
   await expect(page.locator('#ask')).toHaveText('194개국 가운데 7곳이 켜져 있어요');
-  if (still) { const lon = await page.evaluate(() => window.wm.view.lon); await page.waitForTimeout(600); expect(await page.evaluate(() => window.wm.view.lon)).toBe(lon); }
+  if (still) { await idle(page); const lon = await page.evaluate(() => window.wm.view.lon); await page.waitForTimeout(600); expect(await page.evaluate(() => window.wm.view.lon)).toBe(lon); }
 });
 
 test('인구 문제: 이름표를 눌러 순서를 매기고, 다시 누르면 그 번호부터 지운다', async ({ page }) => {
