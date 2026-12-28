@@ -717,6 +717,7 @@ start().catch((error: unknown) => {
   if (error instanceof Unreachable) {
     visit++; // 뒤에서 준비하던 첫 화면은 그만둔다
     arcade.close();
+    stopFlight(); // 보이지 않는 지구를 뒤에서 계속 그리지 않는다
     document.body.dataset.mode = 'daily';
     ask.textContent = '지도를 받지 못했어요';
     note.textContent = '연결을 확인하고 다시 받아 주세요.';
