@@ -352,6 +352,9 @@ func (g *Game) submit(ctx context.Context, token, id string, req Attempt) (respo
 		}
 		// 응답을 못 받고 다시 보낸 요청이면 그때의 결과를 그대로 준다
 		err = tx.QueryRow(`SELECT response FROM attempt WHERE play = ? AND key = ?`, p.id, req.Key).Scan(&response)
+		if err == nil && response == "" { // tidy 가 비운 지난 판이다
+			return errExpired
+		}
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}

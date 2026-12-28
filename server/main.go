@@ -107,6 +107,7 @@ func run(addr, path, origin, visitor, backup string, limit int, test bool) error
 	defer stop()
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
+	go s.game.keepTidy(ctx)
 	slog.Info("시작", "addr", addr, "db", path)
 	select {
 	case err := <-done:

@@ -2,6 +2,7 @@ import { Globe, type Wave } from './globe.ts';
 import { createArcade, people, type Game } from './arcade.ts';
 import { answer, begin, myGlobe, Refused, TEST, type Lit, type Named, type State, type Verdict } from './api.ts';
 import { share, summary } from './share.ts';
+import { tab } from './storage.ts';
 import { play as sound, soundOn, toggleSound } from './sound.ts';
 import { clampLat, frame as frameOf, groupView, MAX_R, project, RAD, toLonLat, toVec, unproject, wrapLon, type Vec3, type View } from './view.ts';
 import { decode, extent, MOUSE_RADIUS, outline, resolveTap, TOUCH_RADIUS, type BordersFile, type Tag, type World } from './world.ts';
@@ -65,13 +66,14 @@ function stopFlight() {
 
 function flyTo(to: { lon?: number; lat?: number; R?: number }, ms = 900) {
   stopFlight();
+  const unit = baseR; // 움직이는 동안 화면 크기가 바뀌면 그만큼 함께 바꾼다
   const from = { ...view }, dlon = wrapLon((to.lon ?? view.lon) - view.lon), lat = clampLat(to.lat ?? view.lat), R = to.R ?? view.R;
   const start = performance.now(), dur = still.matches ? 0 : ms;
   flight = animate((now) => {
     const t = dur ? Math.min(1, (now - start) / dur) : 1, k = ease(Math.max(0, t));
     view.lon = wrapLon(from.lon + dlon * k);
     view.lat = from.lat + (lat - from.lat) * k;
-    view.R = from.R * (R / from.R) ** k;
+    view.R = from.R * (R / from.R) ** k * (baseR / unit);
     if (t >= 1) flight = null;
     return t < 1;
   });
@@ -199,7 +201,7 @@ function showTags(countries: Named[]) {
     const el = document.createElement('button'), row = document.createElement('span'), n = document.createElement('b'), name = document.createElement('span'), flag = new Image();
     name.textContent = c.name;
     flag.alt = '';
-    flag.src = `/api/plays/${play!.id}/questions/${play!.question!.no}/flags/${c.id}`;
+    loadPicture(flag, `/api/plays/${play!.id}/questions/${play!.question!.no}/flags/${c.id}`);
     row.append(n, flag, name);
     el.append(row);
     // 마우스와 손가락은 지구가 받아 resolveTap으로 해석한다. 이 단추는 키보드와 화면 낭독기가 쓴다.
@@ -229,10 +231,11 @@ async function confirm(guess: number[], at: Vec3) {
   const here = visit, many = guess.length > 1;
   busy = true;
   let result;
+  const slow = setTimeout(() => { if (here === visit) note.textContent = '답을 보내고 있어요.'; }, 1000);
   try { result = await answer(play!, guess); } catch (error) {
     if (here !== visit) return;
     return refused(error);
-  }
+  } finally { clearTimeout(slow); }
   if (here !== visit) return;
   const { verdict: v, state } = result;
   const { no } = play!.question!;
@@ -286,7 +289,18 @@ function refused(error: unknown) {
     note.textContent = error.reason === 'late' ? '앞서 보낸 답이 먼저 도착했어요. 여기서 이어서 풀어요.' : '다른 창에서 먼저 답했어요. 여기서 이어서 풀어요.';
     return;
   }
-  void open(mode).then(() => { note.textContent = error.reason === 'expired' ? '시간이 지나 새 문제로 바뀌었어요.' : '판을 다시 불러왔어요.'; });
+  void reopen(error.reason);
+}
+const NO_COOKIE = '쿠키가 막혀 있어 답을 받을 수 없어요. 브라우저 설정에서 쿠키를 켜 주세요.';
+async function reopen(reason: string) {
+  const here = visit + 1; // open 이 새 번호를 매긴다
+  await open(mode);
+  if (here !== visit) return;
+  note.textContent = reason === 'expired' ? '시간이 지나 새 문제로 바뀌었어요.' : '판을 다시 불러왔어요.';
+  if (reason !== 'no-play') return;
+  // 방금 받은 판을 다시 물었는데 다른 판이 오면 서버가 이 브라우저를 알아보지 못하는 것이다
+  const id = play!.id, again = await begin('daily').catch(() => null);
+  if (here === visit && again && again.id !== id) note.textContent = NO_COOKIE;
 }
 
 /** 글로만 알려 준다. 지구에는 표시를 남기지 않아서, 어디를 골랐는지 스스로 기억해야 한다 */
@@ -397,8 +411,8 @@ function next() {
   document.body.dataset.kind = q?.kind ?? '';
   picture.hidden = !q?.image;
   if (!q) return finish();
-  if (q.image) { picture.alt = q.kind === 'flag' ? '문제로 나온 국기' : '문제로 나온 나라의 밤 불빛'; loadPicture(q.image); }
-  else picture.removeAttribute('src');
+  if (q.image) { picture.alt = q.kind === 'flag' ? '문제로 나온 국기' : '문제로 나온 나라의 밤 불빛'; loadPicture(picture, q.image); }
+  else { picture.dataset.url = ''; picture.removeAttribute('src'); }
   ask.textContent = {
     name: `${q.text}${topic(q.text ?? '')} 어디에 있을까요?`, flag: '이 국기를 쓰는 나라는 어디일까요?',
     capital: `수도가 ${q.text}인 나라는 어디일까요?`, light: '이 불빛은 어느 나라일까요?', population: '인구가 많은 순서대로 눌러 보세요',
@@ -414,12 +428,13 @@ function next() {
   if (last) showWrong(last);
 }
 
-let pictureTries = 0;
-function loadPicture(url: string) { pictureTries = 0; picture.src = url; }
-picture.addEventListener('error', () => {
-  const url = play?.question?.image;
-  if (url && pictureTries++ < 5) setTimeout(() => { if (play?.question?.image === url) picture.src = `${url}?again=${pictureTries}`; }, 700 * pictureTries);
-});
+/** 못 받으면 몇 번 다시 받는다. 그사이 다른 그림으로 바뀌었거나 화면에서 사라졌으면 그만둔다 */
+function loadPicture(img: HTMLImageElement, url: string) {
+  let tries = 0;
+  img.dataset.url = url;
+  img.onerror = () => { if (tries++ < 5) setTimeout(() => { if (img.isConnected && img.dataset.url === url) img.src = `${url}?again=${tries}`; }, 700 * tries); };
+  img.src = url;
+}
 
 function finish() {
   const levels = play!.results.map((r) => r.level);
@@ -429,7 +444,7 @@ function finish() {
     ['공유하기', () => void share(play!).then((said) => { note.textContent = said || note.textContent; })],
     ['맞힌 나라', () => go('mine')],
     ['다른 게임', () => go('home')],
-    ...(play!.today ? [] : [['새 문제', () => { sessionStorage.clear(); void open('daily'); }] as Button]),
+    ...(play!.today ? [] : [['새 문제', () => { tab.clear(); void open('daily'); }] as Button]),
   ]);
   showAround(play!.results.filter((r) => r.level).flatMap((r) => r.countries.map((c) => c.id)));
 }
@@ -506,6 +521,7 @@ async function open(to: Mode) {
     return;
   }
   next();
+  if (!navigator.cookieEnabled) note.textContent = NO_COOKIE;
   if (play!.done) return;
   buttons([['그만하기', () => go('home')]]);
   actions.className = 'corner';
@@ -636,37 +652,51 @@ addEventListener('keydown', (e) => {
 });
 
 function layout() {
-  const old = baseR;
+  const old = baseR, turned = width !== innerWidth;
   width = innerWidth; height = innerHeight;
   const { home, cx, cy } = frameOf(width, height);
   baseR = home;
   view.R *= baseR / old;
   view.cx = cx; view.cy = cy;
+  // 휴대폰을 돌려도 인구 문제의 네 나라가 모두 보이게 한다. 주소창 때문에 높이만 바뀐 때는 그대로 둔다
+  if (turned && tags.size) { stopFlight(); Object.assign(view, groupView(width, height, [...tags.keys()].map((i) => world.byId.get(i)!.center))); }
   reticle.style.left = `${view.cx}px`; reticle.style.top = `${view.cy}px`;
   globe.resize(width, height, Math.min(2, devicePixelRatio || 1) * COARSE);
   invalidate();
 }
 
 // ── 시작 ────────────────────────────────────────────────
-const image = async (name: string) => createImageBitmap(await (await fetch(`/map/${name}`)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+class Unreachable extends Error {}
+async function mapFile(name: string): Promise<Blob> {
+  for (let tries = 0; ; tries++) {
+    try {
+      const r = await fetch(`/map/${name}`, { signal: AbortSignal.timeout(30_000) });
+      if (r.ok) return await r.blob();
+    } catch (error) { console.error(error); }
+    if (tries === 4) throw new Unreachable(name);
+    await wait(500 * 2 ** tries);
+  }
+}
+const image = async (name: string) => createImageBitmap(await mapFile(name), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 
 async function start() {
-  const files = [image('ids.png'), image('land.webp'), image('lights.webp')] as const;
-  world = decode((await (await fetch('/map/borders.json')).json()) as BordersFile);
+  const files = Promise.all([image('ids.png'), image('land.webp'), image('lights.webp')]);
+  files.catch(() => {}); // 국경을 기다리는 동안 먼저 실패해도 아래에서 한 번만 알린다
+  world = decode(JSON.parse(await (await mapFile('borders.json')).text()) as BordersFile);
   globe = new Globe(canvas, world);
   view.R = baseR;
   layout();
-  const first = open(where());
-  const [ids, land, lights] = await Promise.all(files);
-  globe.setImage('ids', ids); globe.setImage('land', land); globe.setImage('lights', lights);
   addEventListener('resize', layout);
+  const first = open(where());
+  const [ids, land, lights] = await files;
+  globe.setImage('ids', ids); globe.setImage('land', land); globe.setImage('lights', lights);
   canvas.addEventListener('webglcontextrestored', () => location.reload());
   canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
   await Promise.race([first, wait(4000)]); // 서버가 늦어도 지구는 보여 준다
   invalidate();
   canvas.classList.add('ready');
   canvas.focus({ preventScroll: true });
-  if (Math.min(width, height) >= 600 && globe.gl.getParameter(globe.gl.MAX_TEXTURE_SIZE) >= 8192) void sharpen();
+  if (Math.min(width, height) >= 600 && globe.gl.getParameter(globe.gl.MAX_TEXTURE_SIZE) >= 8192) sharpen().catch(() => {}); // 못 받으면 처음 그림으로 둔다
 }
 
 /** 첫 화면이 나온 뒤 더 선명한 그림으로 바꾼다. 돌리는 중에는 기다린다 */
@@ -684,6 +714,15 @@ async function sharpen() {
 
 start().catch((error: unknown) => {
   console.error(error);
+  if (error instanceof Unreachable) {
+    visit++; // 뒤에서 준비하던 첫 화면은 그만둔다
+    arcade.close();
+    document.body.dataset.mode = 'daily';
+    ask.textContent = '지도를 받지 못했어요';
+    note.textContent = '연결을 확인하고 다시 받아 주세요.';
+    buttons([['다시 받기', () => location.reload()]]);
+    return;
+  }
   ask.textContent = '지구를 그릴 수 없어요';
   note.textContent = '이 브라우저에서 WebGL2가 꺼져 있는지 확인해 주세요.';
 });

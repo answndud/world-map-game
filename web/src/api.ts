@@ -1,4 +1,6 @@
 // 서버와 주고받는 값과 요청. 정답은 문제가 끝난 뒤에야 온다.
+import { tab } from './storage.ts';
+
 export type Kind = 'daily';
 export type Named = { id: number; name: string; population?: number };
 /** 정답을 그대로 드러내지 않도록 서버가 뭉갠 거리와 방향 */
@@ -46,11 +48,11 @@ export const TEST = import.meta.env.MODE === 'test' ? new URLSearchParams(locati
 const memory = (kind: Kind) => `play:${kind}:${TEST}`; // 자정이 지난 뒤 새로 고쳐도 풀던 판을 잇는다
 
 export async function begin(kind: Kind): Promise<State> {
-  const resume = sessionStorage.getItem(memory(kind)) ?? '';
+  const resume = tab.get(memory(kind)) ?? '';
   const ask = () => request<State>('/api/plays', { kind, resume, test: TEST });
   // 처음 온 사람이 탭 두 개를 함께 열면 쿠키를 받기 전이라 서로 다른 참가자가 된다. 탭끼리 차례를 지킨다.
   const state = await (navigator.locks ? navigator.locks.request('begin', ask) : ask());
-  sessionStorage.setItem(memory(kind), state.id);
+  tab.set(memory(kind), state.id);
   return state;
 }
 

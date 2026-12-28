@@ -1,5 +1,6 @@
 // 60초 게임. 한 화면을 켜 놓고 돌아가며 할 수 있게, 끝나면 이 기기의 순위를 보여 주고 바로 다시 시작한다.
 import { play as sound, pulse } from './sound.ts';
+import { device } from './storage.ts';
 import type { Tap } from './world.ts';
 import type { Vec3 } from './view.ts';
 
@@ -55,9 +56,9 @@ export function people(n: number) {
 type Entry = { s: number; n: string }; // 점수와 이름
 /** 이 기기의 순위. 이름이 없던 때의 기록은 숫자만 있다 */
 function best(g: Game): Entry[] {
-  try { return (JSON.parse(localStorage.getItem(`best:${g}`) ?? '[]') as (number | Entry)[]).map((r) => (typeof r === 'number' ? { s: r, n: '' } : r)); } catch { return []; }
+  try { return (JSON.parse(device.get(`best:${g}`) ?? '[]') as (number | Entry)[]).map((r) => (typeof r === 'number' ? { s: r, n: '' } : r)); } catch { return []; }
 }
-const recentNames = (): string[] => { try { return JSON.parse(localStorage.getItem('names') ?? '[]'); } catch { return []; } };
+const recentNames = (): string[] => { try { return JSON.parse(device.get('names') ?? '[]'); } catch { return []; } };
 
 let deck: Promise<Card[]> | null = null;
 /** 문제 재료와 국기 그림을 미리 받는다. 실패하면 다음에 다시 받는다 */
@@ -289,7 +290,7 @@ export function createArcade(stage: Stage) {
     input.setAttribute('aria-label', '순위에 적을 이름');
     const keep = () => { me.n = input.value.trim(); save(); };
     input.addEventListener('input', keep);
-    input.addEventListener('change', () => { if (me.n) localStorage.setItem('names', JSON.stringify([me.n, ...recentNames().filter((n) => n !== me.n)].slice(0, 5))); });
+    input.addEventListener('change', () => { if (me.n) device.set('names', JSON.stringify([me.n, ...recentNames().filter((n) => n !== me.n)].slice(0, 5))); });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) input.blur(); });
     for (const n of before) {
       const b = make('button', 'quiet', n);
@@ -304,7 +305,7 @@ export function createArcade(stage: Stage) {
     playing = false; now = pair = null;
     pulse(false);
     const me: Entry = { s: score, n: '' }, old = best(game), list = [...old, me].filter((r) => r.s).sort((a, b) => b.s - a.s).slice(0, 5), record = score > (old[0]?.s ?? 0);
-    const kept = game, save = () => localStorage.setItem(`best:${kept}`, JSON.stringify(list));
+    const kept = game, save = () => device.set(`best:${kept}`, JSON.stringify(list));
     save();
     sound(record ? 'record' : 'end');
     ask.textContent = note.textContent = '';
