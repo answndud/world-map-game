@@ -53,17 +53,23 @@ test('돌리다가 답이 골라지지 않고, 멈춘 지구는 다시 그리지
   await page.mouse.up();
   expect(await page.evaluate(() => window.wm.view.lon)).not.toBe(before);
   expect(await picked(page)).toBeFalsy();
-  // 도는 지구를 누르면 멈추기만 한다. 느린 컴퓨터에서는 누르기 전에 멈출 수 있어, 도는 중에 누른 때만 본다.
-  await page.evaluate(() => addEventListener('pointerdown', () => { document.body.dataset.pressed = `${window.wm.moving()} ${matchMedia('(prefers-reduced-motion: reduce)').matches}`; }, true));
-  await expect(async () => {
-    await page.keyboard.press('Escape');
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x - 90, y + 10, { steps: 6 });
-    await page.mouse.up();
-    await page.mouse.click(x, y);
-    expect(await page.locator('body').getAttribute('data-pressed'), '도는 중인가, 움직임 줄이기인가').toBe('true false');
-  }).toPass({ timeout: 30_000 });
+  // 도는 지구를 누르면 멈추기만 한다. 느린 CI에서는 그리는 사이에 관성이 사라지므로 한 번에 이어서 보낸다.
+  // 멈춘 뒤에도 넓은 땅 위여야 뜻이 있으므로 러시아를 누른다.
+  const spinning = await page.evaluate((russia) => {
+    window.wm.look(95, 62, window.wm.home());
+    const [x, y] = window.wm.at(russia)!;
+    const canvas = document.querySelector('canvas')!;
+    canvas.setPointerCapture = () => {};
+    const send = (type: string, dx = 0) => canvas.dispatchEvent(new PointerEvent(type, { pointerId: 1, clientX: x + dx, clientY: y, bubbles: true }));
+    const wait = (ms: number) => { const end = performance.now() + ms; while (performance.now() < end); };
+    send('pointerdown');
+    for (let n = 1; n <= 4; n++) { wait(8); send('pointermove', -20 * n); }
+    send('pointerup', -80);
+    const moving = window.wm.moving();
+    send('pointerdown'); send('pointerup');
+    return moving;
+  }, by('RUS').id);
+  expect(spinning).toBe(true);
   expect(await picked(page)).toBeFalsy();
   await idle(page);
   if (test.info().project.name === 'desktop') await page.waitForSelector('canvas[data-sharp]');
