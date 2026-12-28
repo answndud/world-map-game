@@ -96,24 +96,16 @@ export type Tap =
   | { kind: 'zoom'; at: Vec3; R: number; near: number[]; hit: Tap } // near: 손가락 폭 안의 나라들, hit: 확대하지 않는다면 고를 곳
   | { kind: 'none' };
 
-/** 이름표와 그 네 변의 화면 좌표 */
-export type Tag = { i: number; box: [number, number, number, number] };
-
 /**
  * 누른 곳을 해석한다. 정답이 무엇인지는 전혀 보지 않는다.
  * 손가락 폭 안에 작은 나라가 다른 나라와 겹치면 고르지 않고 구분될 만큼 확대하라고 한다. 60초 게임은 확대하지 않고 near 를 쓴다.
- * among은 화면에 이름표를 보여 준 나라들이다. 있으면 그 가운데서만 찾고, 이름표를 눌러도 그 나라로 본다.
  */
-export function resolveTap(world: World, view: View, x: number, y: number, radius: number, selected?: number, among?: readonly Tag[]): Tap {
+export function resolveTap(world: World, view: View, x: number, y: number, radius: number): Tap {
   const at = unproject(view, x, y);
-  const gap = ({ box }: Tag) => Math.hypot(x - (box[0] + box[2]) / 2, y - (box[1] + box[3]) / 2);
-  // 축소해서 이름표가 겹쳤으면 가운데가 가까운 쪽이다
-  const tag = among?.filter(({ box }) => x >= box[0] && x <= box[2] && y >= box[1] && y <= box[3]).sort((a, b) => gap(a) - gap(b))[0];
-  if (tag) return { kind: 'country', i: tag.i, at: toVec(...world.byId.get(tag.i)!.center) };
   if (!at) return { kind: 'none' };
   const [lon, lat] = toLonLat(at), reach = radius / view.R;
   const near: { area: Area; d: number }[] = [];
-  for (const area of among ? among.map(({ i }) => world.byId.get(i)!) : world.areas) {
+  for (const area of world.areas) {
     let d = distanceTo(area, lon, lat, reach);
     if (d > 0 && area.size * view.R < DOT_PX) {
       const [clon, clat] = area.center, dx = Math.abs(clon - lon);
@@ -126,10 +118,6 @@ export function resolveTap(world: World, view: View, x: number, y: number, radiu
   const hit = near.find((n) => n.d === 0) ?? near.find((n) => isCountry(n.area)) ?? near[0];
   if (!hit) return { kind: 'none' };
   const pick = (a: Area): Tap => (isCountry(a) ? { kind: 'country', i: a.i, at } : { kind: 'other', name: a.name! });
-
-  // 이미 고른 나라를 다시 누르면 언제나 확정으로 본다
-  if (selected !== undefined && (hit.area.i === selected || near.some((n) => n.area.i === selected && n.area.size * view.R < SMALL_PX)))
-    return { kind: 'country', i: selected, at };
 
   const rivals = near.filter((n) => n !== hit && isCountry(n.area));
   const small = (a: Area) => a.size * view.R < SMALL_PX;

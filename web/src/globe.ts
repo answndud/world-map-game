@@ -20,7 +20,6 @@ export class Globe {
   private readonly far: Lines;
   private readonly near: Lines;
   private readonly picked: Lines;
-  private readonly hint: Lines;
   private readonly dots: Lines;
   private readonly mark: Lines;
   private readonly empty: WebGLVertexArrayObject;
@@ -45,7 +44,6 @@ export class Globe {
     this.far = this.lines(this.borderData(world, 0.22));
     this.near = this.lines(this.borderData(world, 0));
     this.picked = this.lines(new Float32Array(0));
-    this.hint = this.lines(new Float32Array(0));
     this.dots = this.dotBuffer(world.areas.filter((a) => a.i <= COUNTRY_COUNT && a.size < 0.05));
     this.mark = this.dotBuffer([]);
     this.tex = { ids: this.texture(), land: this.texture(), lights: this.texture(), state: this.texture() };
@@ -102,9 +100,8 @@ export class Globe {
     this.gl.bufferData(this.gl.ARRAY_BUFFER, dotData(areas), this.gl.STATIC_DRAW);
     this.mark.count = areas.length;
   }
-  setHint(lines: Overlay[]) { this.fill(this.hint, segments(lines)); }
 
-  draw(view: View, waves: Wave[], fx: { picked: number; hint: number }) {
+  draw(view: View, waves: Wave[], fx: { picked: number }) {
     const { gl, targets } = this;
     if (!targets.length) return;
     const [T0, T1, T2, T3] = targets as [typeof targets[0], typeof targets[0], typeof targets[0], typeof targets[0]];
@@ -143,10 +140,6 @@ export class Globe {
     if (fx.picked > 0) {
       this.drawLines(this.picked, view, 7, [0.2, 0.42, 0.95, 0.16 * fx.picked]);
       this.drawLines(this.picked, view, 1.5, [0.62, 0.8, 1, 0.9 * fx.picked]);
-    }
-    if (fx.hint > 0) {
-      this.drawLines(this.hint, view, 9, [0.2, 0.42, 0.95, 0.2 * fx.hint]);
-      this.drawLines(this.hint, view, 1.75, [0.66, 0.82, 1, 0.9 * fx.hint]);
     }
     this.drawDots(this.dots, 0, view, waves, 0.34);
     this.drawDots(this.dots, 1, view, waves, 1);

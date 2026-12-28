@@ -20,7 +20,7 @@ function tapUntilPicked(s: (typeof screens)[0], lon: number, lat: number, wobble
     const p = project(view, toVec(lon, lat));
     assert.ok(p, '화면에 보여야 한다');
     const r = resolveTap(world, view, p[0] + wobble, p[1] - wobble, s.radius);
-    if (r.kind !== 'zoom') return { r, taps, view, p };
+    if (r.kind !== 'zoom') return { r };
     assert.ok(r.R > view.R && r.R <= MAX_R);
     const [x, y] = toLonLat(r.at);
     view = viewAt(s, x, y, r.R);
@@ -32,10 +32,8 @@ for (const s of screens) test(`${s.name}: 194개국을 모두 고를 수 있다`
   assert.equal(countries.length, 194);
   const failed: string[] = [];
   for (const c of countries) for (const wobble of [0, 3]) {
-    const { r, view, p } = tapUntilPicked(s, ...c.center, wobble);
-    if (r.kind !== 'country' || r.i !== c.id) { failed.push(`${c.name} → ${JSON.stringify(r)}`); continue; }
-    const again = resolveTap(world, view, p[0], p[1], s.radius, c.id);
-    if (again.kind !== 'country' || again.i !== c.id) failed.push(`${c.name} 확정 → ${again.kind}`);
+    const { r } = tapUntilPicked(s, ...c.center, wobble);
+    if (r.kind !== 'country' || r.i !== c.id) failed.push(`${c.name} → ${JSON.stringify(r)}`);
   }
   assert.deepEqual(failed, []);
 });
@@ -71,14 +69,6 @@ test('독도는 대한민국이고, 나고르노카라바흐는 아제르바이�
     const r = resolveTap(world, view, view.cx, view.cy, MOUSE_RADIUS);
     assert.equal(r.kind === 'country' && r.i, id(iso), iso);
   }
-});
-
-test('이름표가 있으면 그 나라들만 고르고, 겹치면 가까운 이름표를 고른다', () => {
-  const view = viewAt(screens[1]!, 127.8, 36.3), tag = (iso: string, dx: number) => ({ i: id(iso), box: [195 + dx - 60, 402, 195 + dx + 60, 442] as [number, number, number, number] });
-  const tap = (tags: ReturnType<typeof tag>[], x: number, y = 422) => { const r = resolveTap(world, view, x, y, TOUCH_RADIUS, undefined, tags); return r.kind === 'country' ? r.i : r.kind; };
-  assert.equal(tap([tag('JPN', 48), tag('KOR', 0)], 195), id('KOR'));
-  assert.equal(tap([tag('JPN', 48), tag('KOR', 0)], 240), id('JPN'));
-  assert.equal(tap([tag('JPN', 48)], 100, 300), 'none', '이름표가 없는 중국은 고르지 않는다');
 });
 
 test('바다와 지구 밖은 아무것도 고르지 않는다', () => {

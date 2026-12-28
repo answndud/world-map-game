@@ -3,7 +3,7 @@ import { chromium } from '@playwright/test';
 
 const browser = await chromium.launch({ channel: 'chrome', headless: false, args: ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion'] });
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage();
-await page.goto('http://localhost:5190/?q=KOR');
+await page.goto('http://localhost:5190/');
 await page.bringToFront();
 await page.waitForSelector('canvas[data-sharp]');
 console.log(browser.version(), await page.evaluate(() => {

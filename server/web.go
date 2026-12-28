@@ -3,8 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -14,175 +12,51 @@ import (
 	"strings"
 )
 
-const cookieName = "wm"
-
 type Server struct {
-	game    *Game
-	data    fs.FS
-	files   map[string]file // 화면 파일
-	origin  string          // 공개 주소. 비어 있으면 요청에서 알아낸다
-	test    bool            // 문제를 정해 주는 검사용 기능을 켠다
-	card    *cardMaker
-	gate    *limiter
-	visitor string // 방문자의 주소가 적힌 머리말
+	data   fs.FS
+	files  map[string]file // 화면 파일
+	origin string          // 공개 주소. 비어 있으면 요청에서 알아낸다
+	cards  []byte
 }
 
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/plays", s.start)
-	mux.HandleFunc("POST /api/plays/{id}/attempts", s.attempt)
-	mux.HandleFunc("GET /api/plays/{id}/questions/{no}/image", s.image)
-	mux.HandleFunc("GET /api/plays/{id}/questions/{no}/flags/{country}", s.image)
-	mux.HandleFunc("GET /api/globe", s.globe)
 	mux.HandleFunc("GET /api/deck", s.deck)
-	mux.HandleFunc("GET /api/flags.webp", s.flags)
-	mux.HandleFunc("GET /s/{share}", s.share)
-	mux.HandleFunc("GET /og.jpg", s.homeCard)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.game.db.PingContext(r.Context()); err != nil {
-			fail(w, err)
-		}
-	})
+	mux.HandleFunc("GET /api/flags.webp", s.picture("data/questions/flag-sheet.webp", "image/webp"))
+	mux.HandleFunc("GET /og.jpg", s.picture("data/og.jpg", "image/jpeg"))
+	mux.HandleFunc("GET /healthz", func(http.ResponseWriter, *http.Request) {})
 	mux.HandleFunc("GET /", s.static)
-	// 다른 사이트가 이 쿠키로 답을 보내지 못하게 한다
-	guard := http.NewCrossOriginProtection()
-	if s.origin != "" { // 앞에 Pages가 있으면 Host가 공개 주소와 다르다
-		if err := guard.AddTrustedOrigin(s.origin); err != nil {
-			slog.Error("공개 주소가 이상하다", "error", err)
-		}
-	}
-	guarded := guard.Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-		guarded.ServeHTTP(w, r)
+		mux.ServeHTTP(w, r)
 	})
 }
 
-func (s *Server) secure(r *http.Request) bool {
-	return strings.HasPrefix(s.origin, "https:") || r.TLS != nil
+func (s *Server) deck(w http.ResponseWriter, r *http.Request) {
+	send(w, s.cards, "application/json; charset=utf-8", "public, max-age=3600")
 }
 
-func token(r *http.Request) string {
-	c, err := r.Cookie(cookieName)
-	if err != nil {
-		return ""
-	}
-	return c.Value
-}
-
-func reply(w http.ResponseWriter, status int, body string) {
-	h := w.Header()
-	h.Set("Content-Type", "application/json; charset=utf-8")
-	h.Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	w.Write([]byte(body))
-}
-
-type refusal struct {
-	Error string `json:"error"`
-	State *State `json:"state,omitempty"`
-}
-
-func refuse(w http.ResponseWriter, err error, state *State) {
-	for _, known := range []struct {
-		err    error
-		status int
-	}{{errNoPlay, 404}, {errExpired, 410}, {errConflict, 409}, {errInvalid, 400}, {errCrowded, 429}} {
-		if errors.Is(err, known.err) {
-			reply(w, known.status, toJSON(refusal{known.err.Error(), state}))
+func (s *Server) picture(name, kind string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(s.data, name)
+		if err != nil {
+			slog.Error("그림을 읽지 못했다", "error", err)
+			http.Error(w, "server", 500)
 			return
 		}
+		send(w, b, kind, "public, max-age=86400")
 	}
-	fail(w, err)
 }
 
-func fail(w http.ResponseWriter, err error) {
-	slog.Error("요청 실패", "error", err)
-	reply(w, 500, `{"error":"server"}`)
-}
-
-func body(w http.ResponseWriter, r *http.Request, to any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || d.Decode(to) != nil {
-		refuse(w, errInvalid, nil)
-		return false
-	}
-	return true
-}
-
-func (s *Server) start(w http.ResponseWriter, r *http.Request) {
-	var req Start
-	if !body(w, r, &req) {
-		return
-	}
-	if !s.test {
-		req.Test = ""
-	}
-	tok := token(r)
-	state, fresh, err := s.game.start(r.Context(), tok, req, func() bool { return s.test || s.gate.allow(source(r, s.visitor)) })
-	if err != nil {
-		refuse(w, err, nil)
-		return
-	}
-	if fresh != "" {
-		tok = fresh
-	}
-	// 올 때마다 기한을 늘린다. 브라우저가 허용하는 가장 긴 기간이 400일이다.
-	http.SetCookie(w, &http.Cookie{Name: cookieName, Value: tok, Path: "/", MaxAge: 400 * 24 * 3600, HttpOnly: true, Secure: s.secure(r), SameSite: http.SameSiteLaxMode})
-	reply(w, 200, toJSON(state))
-}
-
-func (s *Server) attempt(w http.ResponseWriter, r *http.Request) {
-	var req Attempt
-	if !body(w, r, &req) {
-		return
-	}
-	response, state, err := s.game.submit(r.Context(), token(r), r.PathValue("id"), req)
-	if err != nil {
-		refuse(w, err, state)
-		return
-	}
-	reply(w, 200, response)
-}
-
-func (s *Server) image(w http.ResponseWriter, r *http.Request) {
-	no, err := strconv.Atoi(r.PathValue("no"))
-	choice := 0
-	if c := r.PathValue("country"); c != "" && err == nil {
-		if choice, err = strconv.Atoi(c); choice < 1 {
-			no = 0
-		}
-	}
-	if err != nil || no < 1 {
-		refuse(w, errNoPlay, nil)
-		return
-	}
-	name, err := s.game.imageFile(r.Context(), token(r), r.PathValue("id"), no, choice)
-	if err != nil {
-		refuse(w, err, nil)
-		return
-	}
-	b, err := fs.ReadFile(s.data, name)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	w.Header().Set("Content-Type", "image/webp")
-	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
-	w.Header().Set("Cache-Control", "no-store")
+func send(w http.ResponseWriter, b []byte, kind, cache string) {
+	h := w.Header()
+	h.Set("Content-Type", kind)
+	h.Set("Content-Length", strconv.Itoa(len(b)))
+	h.Set("Cache-Control", cache)
 	w.Write(b)
-}
-
-func (s *Server) globe(w http.ResponseWriter, r *http.Request) {
-	lit, err := s.game.globe(r.Context(), token(r))
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	reply(w, 200, toJSON(map[string]any{"lit": lit, "total": len(s.game.atlas.Countries)}))
 }
 
 // ── 화면 파일 ──────────────────────────────────────────

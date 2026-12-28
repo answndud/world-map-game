@@ -56,22 +56,3 @@ export function frame(width: number, height: number) {
   const tall = height > width, home = tall ? Math.min(width * 0.62, height * 0.4) : Math.min(height * 0.5, width * 0.46);
   return { home, cx: width / 2, cy: tall ? height * 0.54 : home + 138 };
 }
-
-/** 이름표의 크기. 국기와 순위 숫자가 붙을 자리까지 넣는다 */
-export const TAG = { char: 17, pad: 74, height: 38 };
-
-/**
- * 인구 문제의 네 나라가 한 화면에 들어오는 카메라. 묶음을 만들 때와 화면이 같은 함수를 쓴다.
- * 네 나라 가운데를 보고, 위의 문제와 아래의 점을 피해 들어가는 가장 큰 크기를 고른다.
- */
-export function groupView(width: number, height: number, centers: [number, number][]): View {
-  const { home, cx, cy } = frame(width, height), sum = centers.map((c) => toVec(...c)).reduce((a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]);
-  const [lon, lat] = toLonLat(sum.map((v) => v / Math.hypot(...sum)) as Vec3);
-  const view = { lon, lat, R: home, cx, cy }, side = 58, short = isShort(width, height);
-  const left = short ? width * 0.4 + side : side, top = height * (short ? 0.12 : 0.24);
-  for (let k = 3; k >= 1; k -= 0.05) {
-    view.R = home * k;
-    if (centers.every((c) => { const p = project(view, toVec(...c)); return p && p[0] > left && p[0] < width - side && p[1] > top && p[1] < height * 0.88; })) return view;
-  }
-  return view;
-}

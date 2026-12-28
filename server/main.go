@@ -1,4 +1,4 @@
-// 60초 지구 서버. 문제를 내고 판정하며, 화면 파일도 함께 보낸다.
+// 60초 지구 서버. 화면 파일과 60초 게임의 문제 재료를 보낸다. 기록은 남기지 않는다.
 package main
 
 import (
@@ -19,23 +19,18 @@ import (
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8080", "듣는 주소")
-	path := flag.String("db", "worldmap.db", "SQLite 파일")
 	origin := flag.String("origin", "", "공개 주소. 예: https://example.com")
-	test := flag.Bool("test", false, "검사용: 화면이 문제를 정할 수 있게 한다. 공개 서버에서는 쓰지 않는다")
-	limit := flag.Int("newcomers", newcomers, "한 주소에서 한꺼번에 받는 새 참가자 수. 0이면 막지 않는다")
-	visitor := flag.String("visitor", "", "앞에 있는 서버가 방문자의 주소를 적어 주는 머리말. 예: CF-Connecting-IP")
+	dev := flag.Bool("dev", false, "개발용: 화면 파일이 없어도 켠다")
 	health := flag.Bool("health", false, "켜져 있는 서버가 정상인지 묻고 끝낸다")
-	inspect := flag.Bool("inspect", false, "SQLite 파일이 온전한지 보고 기록의 수를 적은 뒤 끝낸다")
-	backup := flag.String("backup", "", "이 경로에 백업 파일을 만들고 끝낸다. 서버가 켜져 있어도 된다")
+	// compose.yml 은 기록을 남기던 옛 버전으로도 되돌릴 수 있게 이 둘을 아직 준다
+	flag.String("db", "", "쓰지 않는다")
+	flag.String("visitor", "", "쓰지 않는다")
 	flag.Parse()
 	var err error
-	switch {
-	case *health:
+	if *health {
 		err = askHealth(*addr)
-	case *inspect:
-		err = inspectFile(*path)
-	default:
-		err = run(*addr, *path, *origin, *visitor, *backup, *limit, *test)
+	} else {
+		err = run(*addr, *origin, *dev)
 	}
 	if err != nil {
 		slog.Error("종료", "error", err)
@@ -60,45 +55,11 @@ func askHealth(addr string) error {
 	return nil
 }
 
-func inspectFile(path string) error {
-	if _, err := os.Stat(path); err != nil { // 없는 파일을 새로 만들지 않는다
-		return err
-	}
-	db, err := openDB(path)
+func run(addr, origin string, dev bool) error {
+	s, err := newServer(origin, dev)
 	if err != nil {
 		return err
 	}
-	defer db.Close()
-	var ok string
-	if err := db.QueryRow(`PRAGMA integrity_check`).Scan(&ok); err != nil {
-		return err
-	}
-	if ok != "ok" {
-		return errors.New(ok)
-	}
-	var players, plays, attempts, lit int
-	err = db.QueryRow(`SELECT (SELECT count(*) FROM player), (SELECT count(*) FROM play), (SELECT count(*) FROM attempt), (SELECT count(*) FROM lit)`).Scan(&players, &plays, &attempts, &lit)
-	if err == nil {
-		fmt.Printf("참가자 %d 판 %d 답 %d 켠나라 %d\n", players, plays, attempts, lit)
-	}
-	return err
-}
-
-func run(addr, path, origin, visitor, backup string, limit int, test bool) error {
-	db, err := openDB(path)
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	if backup != "" {
-		_, err := db.Exec(`VACUUM INTO ?`, backup)
-		return err
-	}
-	s, err := newServer(&Game{db: db, now: time.Now}, origin, test)
-	if err != nil {
-		return err
-	}
-	s.gate.burst, s.visitor = limit, visitor
 	srv := &http.Server{
 		Addr: addr, Handler: s.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 2 * time.Minute,
@@ -107,8 +68,7 @@ func run(addr, path, origin, visitor, backup string, limit int, test bool) error
 	defer stop()
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
-	go s.game.keepTidy(ctx)
-	slog.Info("시작", "addr", addr, "db", path)
+	slog.Info("시작", "addr", addr)
 	select {
 	case err := <-done:
 		return err
@@ -123,16 +83,15 @@ func run(addr, path, origin, visitor, backup string, limit int, test bool) error
 	return nil
 }
 
-func newServer(g *Game, origin string, test bool) (*Server, error) {
+func newServer(origin string, dev bool) (*Server, error) {
+	s := &Server{data: worldmap.Data, origin: origin}
 	var err error
-	if g.atlas, err = loadAtlas(worldmap.Data); err != nil {
+	if s.cards, err = loadDeck(worldmap.Data); err != nil {
 		return nil, err
 	}
-	s := &Server{game: g, data: worldmap.Data, origin: origin, test: test, gate: &limiter{now: g.now, burst: newcomers, full: map[string]time.Time{}}}
 	// 개발할 때는 Vite가 화면을 보내므로 빌드 결과가 없어도 된다
-	if s.files, err = loadFiles(worldmap.Web()); err != nil && !test {
+	if s.files, err = loadFiles(worldmap.Web()); err != nil && !dev {
 		return nil, fmt.Errorf("화면 파일이 없다. 먼저 npm run build: %w", err)
 	}
-	s.card, err = newCardMaker(worldmap.Data)
-	return s, err
+	return s, nil
 }

@@ -1,6 +1,3 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
@@ -15,5 +12,5 @@ export default defineConfig({
     { name: 'desktop', use: { viewport: { width: 1440, height: 900 } } },
     { name: 'mobile', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
   ],
-  webServer: { command: 'node tools/dev.mjs', url: 'http://localhost:5190/healthz', reuseExistingServer: !process.env.CI, env: { WM_DB: join(mkdtempSync(join(tmpdir(), 'wm-')), 'browser.sqlite') } },
+  webServer: { command: 'node tools/dev.mjs', url: 'http://localhost:5190/healthz', reuseExistingServer: !process.env.CI },
 });

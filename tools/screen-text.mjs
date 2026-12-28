@@ -4,7 +4,7 @@ const withoutComments = (s) => s.replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, ''
 
 /** 화면에 나올 수 있는 모든 글자: 소스의 한글, 나라와 수도 이름, 숫자와 기호 */
 export function screenText() {
-  const source = ['web/index.html', ...readdirSync('web/src').map((f) => `web/src/${f}`), 'server/share.go'].map((f) => withoutComments(readFileSync(f, 'utf8'))).join('');
+  const source = ['web/index.html', ...readdirSync('web/src').map((f) => `web/src/${f}`)].map((f) => withoutComments(readFileSync(f, 'utf8'))).join('');
   const names = readFileSync('data/countries.json', 'utf8') + JSON.parse(readFileSync('web/public/map/borders.json', 'utf8')).g.map((g) => g.n ?? '').join('');
   const hangul = (source + names).match(/[가-힣]/g) ?? [];
   // 순위에 적는 이름에 자주 쓰는 글자. 없는 글자는 기기의 글꼴로 나온다

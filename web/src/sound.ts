@@ -69,18 +69,15 @@ function note(hz: number, at: number, long: number, loud: number, bend = 1, type
 }
 
 /** level: 불빛은 밝기, hit 는 연속으로 맞힌 수. 연속일수록 음이 높아진다 */
-export function play(what: 'pick' | 'light' | 'wrong' | 'dark' | 'hit' | 'miss' | 'tick' | 'go' | 'end' | 'record', level = 100) {
+export function play(what: 'pick' | 'hit' | 'miss' | 'tick' | 'go' | 'end' | 'record', combo = 1) {
   // 아직 아무것도 누르지 않았으면 쌓아 두지 않는다. 나중에 한꺼번에 울린다
   if (!on || !ctx && !navigator.userActivation?.hasBeenActive) return;
   ready();
-  if (what === 'hit') { const hz = 523.3 * 2 ** (Math.min(level, 15) / 12); note(hz, 0, 0.12, 0.3, 1, 'triangle'); note(hz * 1.5, 0.06, 0.2, 0.3, 1, 'triangle'); }
+  if (what === 'hit') { const hz = 523.3 * 2 ** (Math.min(combo, 15) / 12); note(hz, 0, 0.12, 0.3, 1, 'triangle'); note(hz * 1.5, 0.06, 0.2, 0.3, 1, 'triangle'); }
   if (what === 'miss') note(160, 0, 0.28, 0.22, 0.55, 'square');
   if (what === 'tick') note(880, 0, 0.07, 0.22, 1, 'triangle');
   if (what === 'go') note(1174.7, 0, 0.35, 0.35, 1, 'triangle');
   if (what === 'end') [523.3, 392, 329.6].forEach((hz, k) => note(hz, k * 0.13, 0.3, 0.35, 1, 'triangle'));
   if (what === 'record') [523.3, 659.3, 784, 1046.5, 784, 1046.5].forEach((hz, k) => note(hz, k * 0.1, 0.3, 0.35, 1, 'triangle'));
   if (what === 'pick') note(587, 0, 0.16, 0.22);
-  if (what === 'wrong') note(196, 0, 0.5, 0.5, 0.84);
-  if (what === 'dark') { note(174.6, 0, 1.6, 0.45, 0.94); note(130.8, 0.18, 2, 0.4, 0.94); }
-  if (what === 'light') [293.7, 440, 587.3, 740, 880, 1174.7].slice(0, level === 100 ? 6 : level === 65 ? 4 : 3).forEach((hz, k) => note(hz, k * 0.13, 1.8, 0.42 - k * 0.04));
 }

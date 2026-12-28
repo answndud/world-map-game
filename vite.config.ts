@@ -5,6 +5,6 @@ const api = { target: 'http://127.0.0.1:5192', changeOrigin: false }; // tools/d
 export default defineConfig({
   root: 'web',
   build: { target: 'es2022', outDir: 'dist', emptyOutDir: true, assetsInlineLimit: 0 },
-  server: { port: 5190, strictPort: true, proxy: { '/api': api, '/s/': api, '/og.jpg': api, '/healthz': api } },
+  server: { port: 5190, strictPort: true, proxy: { '/api': api, '/og.jpg': api, '/healthz': api } },
   preview: { port: 5191, strictPort: true },
 });

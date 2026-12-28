@@ -13,32 +13,8 @@ up() { # 버전
   if [ -s tunnel.token ]; then public=(--profile public); else say "tunnel.token 이 비어 있어 공개하지 않고 켠다"; fi
   WORLDMAP_VERSION="$1" docker compose "${public[@]}" up -d --wait --wait-timeout 60
 }
-tool() { # 이미지 버전, 폴더, 나머지는 실행 파일에 주는 값
-  local version="$1" dir="$2"; shift 2
-  docker run --rm --network none --user "$WORLDMAP_USER" -v "$dir:/data" "worldmap:$version" "$@"
-}
-backup() {
-  [ -n "$WORLDMAP_VERSION" ] || die "켜진 버전이 없다"
-  mkdir -p data/backups
-  local name; name="$(date -u +%Y%m%d-%H%M%S).sqlite"
-  tool "$WORLDMAP_VERSION" "$PWD/data" -db /data/worldmap.sqlite -backup "/data/backups/$name"
-  check "data/backups/$name"
-  # 이름이 시각이므로 이름순이 시간순이다. 새것부터 14개를 남긴다
-  find data/backups -maxdepth 1 -name '*.sqlite' | sort -r | tail -n +15 | xargs -r rm --
-}
-check() { # 백업 파일. 복사본을 열어 보므로 운영 기록과 백업은 그대로다
-  [ -f "$1" ] || die "$1 이 없다"
-  local tmp; tmp="$(mktemp -d)"
-  cp "$1" "$tmp/copy.sqlite"
-  local found=0
-  tool "$WORLDMAP_VERSION" "$tmp" -db /data/copy.sqlite -inspect || found=$?
-  rm -r "$tmp"
-  [ "$found" = 0 ] || die "$1 을 읽을 수 없다"
-  say "온전함: $1"
-}
 switch() { # 버전. 켜지지 않으면 쓰던 버전으로 돌아간다
   local old="$WORLDMAP_VERSION"
-  [ -z "$old" ] || backup
   if ! up "$1"; then
     WORLDMAP_VERSION="$1" docker compose logs --tail 30 app >&2 || true
     [ -z "$old" ] || { say "$old 로 돌아간다"; up "$old"; }
@@ -60,16 +36,6 @@ case "${1:-}" in
     docker image ls worldmap --format '{{.Tag}}' | awk -v now="$2" -v old="$(cat previous 2>/dev/null || true)" '$0 != now && $0 != old { print "worldmap:" $0 }' | xargs -r docker image rm >/dev/null ;;
   start) up "${WORLDMAP_VERSION:?켤 버전이 없다}"; say "켜짐: $WORLDMAP_VERSION" ;;
   rollback) [ -s previous ] || die "이전 버전이 없다"; switch "$(cat previous)" ;;
-  backup) backup ;;
-  check) check "${2:-}" ;;
-  restore) # 백업 파일
-    check "${2:-}"
-    backup # 되돌리기 직전의 기록도 남긴다
-    [ -f "$2" ] || die "$2 이 정리되었다"
-    docker compose stop app
-    rm -f data/worldmap.sqlite-wal data/worldmap.sqlite-shm
-    cp "$2" data/worldmap.sqlite
-    up "$WORLDMAP_VERSION"; say "복구함: $2" ;;
-  status) docker compose --profile public ps; tool "$WORLDMAP_VERSION" "$PWD/data" -db /data/worldmap.sqlite -inspect ;;
-  *) die "release 버전 | start | rollback | backup | check 파일 | restore 파일 | status" ;;
+  status) docker compose --profile public ps ;;
+  *) die "release 버전 | start | rollback | status" ;;
 esac

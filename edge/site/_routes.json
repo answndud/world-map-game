@@ -1,1 +1,1 @@
-{ "version": 1, "include": ["/api/*", "/s/*", "/og.jpg"], "exclude": [] }
+{ "version": 1, "include": ["/api/*", "/og.jpg"], "exclude": [] }

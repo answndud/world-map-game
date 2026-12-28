@@ -18,6 +18,5 @@ console.log(`첫 플레이 ${(total / KB).toFixed(0)}KB / 1536KB, JavaScript ${(
 const bad = [];
 if (total > 1536 * KB) bad.push('첫 플레이 용량 초과');
 if (js > 100 * KB) bad.push('JavaScript 용량 초과');
-if (files.some((f) => /questions|flags/.test(f))) bad.push('문제 그림이 공개 파일에 섞여 있음');
 if (first.some((f) => f.endsWith('.js') && readFileSync(`${dist}/${f}`, 'utf8').includes('wm:{'))) bad.push('검사용 코드가 배포본에 들어감');
 if (bad.length) { console.error(bad.join('\n')); process.exit(1); }

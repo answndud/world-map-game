@@ -1,56 +1,43 @@
 // 두 화면 크기에서 대표 장면을 찍어 captures/ 에 둔다. 먼저 `npm run dev` 를 켠다.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { chromium } from '@playwright/test';
 
 mkdirSync('captures', { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', args: ['--use-angle=metal', '--enable-gpu'] });
+const countries = JSON.parse(readFileSync('data/countries.json', 'utf8'));
+const browser = await chromium.launch({ channel: 'chrome' });
 const scenes = {
   desktop: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 },
   mobile: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true },
 };
+const found = countries.filter((c) => c.difficulty < 3).map((c) => c.id); // 어느 정도 해 본 사람
 await Promise.all(Object.entries(scenes).map(async ([name, options]) => {
-  const page = await (await browser.newContext(options)).newPage();
+  const context = await browser.newContext({ ...options, reducedMotion: 'reduce' });
+  await context.addInitScript((ids) => { localStorage.found ??= ids; }, JSON.stringify(found));
+  const page = await context.newPage();
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && console.log(name, m.text()));
   page.on('pageerror', (e) => console.log(name, e.message));
-  const shot = (s) => page.screenshot({ path: `captures/${name}-${s}.jpg`, quality: 88, type: 'jpeg' });
-  const tap = async (i) => { const [x, y] = await page.evaluate((k) => window.wm.at(k), i); await (name === 'mobile' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); };
-  const settle = () => page.waitForFunction(() => !window.wm.busy());
-  await page.goto('http://localhost:5190/?q=IND,EGY,VAT');
-  await page.waitForSelector('canvas.ready', { timeout: 8000 });
-  await page.waitForTimeout(name === 'desktop' ? 5500 : 1500);
-  await shot('1-first');
-  const id = { IND: 78, FRA: 59 };
-  await page.evaluate(() => window.wm.look(75, 24, window.wm.home()));
-  await tap(id.IND); await page.waitForTimeout(400);
-  await shot('2-picked');
-  await tap(id.IND); await page.waitForTimeout(650);
-  await shot('3-lighting');
-  await page.waitForTimeout(1000);
-  await shot('4-lit');
-  await page.waitForTimeout(2200); await settle();
-  await page.evaluate(() => window.wm.look(12, 38, window.wm.home() * 2));
-  await page.waitForTimeout(100);
-  await tap(id.FRA); await page.waitForTimeout(250); await tap(id.FRA);
-  await page.waitForTimeout(1500);
-  await shot('5-wrong');
-  await page.evaluate(() => { window.wm.lit(Array.from({ length: 194 }, (_, i) => i + 1)); window.wm.look(20, 35, window.wm.home()); });
-  await page.waitForTimeout(400);
-  await shot('6-all');
-}).concat(Object.entries(scenes).map(async ([name, options]) => {
-  // 바티칸: 첫 화면 크기에서 누르면 구분될 만큼 확대된다
-  const page = await (await browser.newContext(options)).newPage(), id = 185;
-  const shot = (s) => page.screenshot({ path: `captures/${name}-${s}.jpg`, quality: 88, type: 'jpeg' });
-  const tap = async () => { const [x, y] = await page.evaluate((k) => window.wm.at(k), id); await (name === 'mobile' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)); };
-  await page.goto('http://localhost:5190/?q=VAT');
-  await page.waitForSelector('canvas.ready', { timeout: 8000 });
-  await page.evaluate(() => window.wm.look(16, 38, window.wm.home()));
+  const shot = async (s) => { await page.waitForTimeout(700); await page.screenshot({ path: `captures/${name}-${s}.jpg`, quality: 88, type: 'jpeg' }); };
+  const peek = () => page.evaluate(() => window.wm.arcade.peek());
+  const ready = () => page.waitForFunction(() => { const s = window.wm.arcade.peek(); return s.playing && !s.locked; });
+  await page.goto('http://localhost:5190/');
+  await page.waitForSelector('canvas.ready');
+  await shot('1-home');
+  await page.getByRole('button', { name: '개국 찾음' }).click();
+  await shot('2-found');
+  await page.goto('http://localhost:5190/#name');
   for (let n = 0; n < 4; n++) {
-    await tap(); await page.waitForTimeout(900);
-    if (n === 0) await shot('7-zoomed');
-    if ((await page.evaluate(() => document.querySelector('canvas').dataset.selected)) === String(id)) break;
+    await ready();
+    const c = countries[(await peek()).answer - 1];
+    const [x, y] = await page.evaluate(([center, id]) => { window.wm.look(...center, window.wm.home()); return window.wm.at(id); }, [c.center, c.id]);
+    await (name === 'mobile' ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
   }
-  await shot('8-vatican');
-  await tap(); await page.waitForTimeout(1500);
-  await shot('9-vatican-lit');
-})));
+  await shot('3-name');
+  for (let n = 0; n < 3; n++) { await ready(); await page.getByRole('button', { name: '패스' }).click(); }
+  await page.evaluate(() => window.wm.arcade.hurry(1));
+  await page.waitForSelector('.result');
+  await shot('4-result');
+  await page.locator('.missed button').first().click();
+  await shot('5-missed');
+  for (const [n, game] of [[6, 'flag'], [7, 'people']]) { await page.goto(`http://localhost:5190/#${game}`); await ready(); await shot(`${n}-${game}`); }
+}));
 await browser.close();

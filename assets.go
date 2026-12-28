@@ -3,7 +3,7 @@ package worldmap
 
 import "embed"
 
-// Data 는 정답이 될 수 있는 정보다. 서버만 읽고, 그대로 내보내는 주소는 없다.
+// Data 는 나라 자료와 그림이다.
 //
-//go:embed data/countries.json data/population-groups.json data/share.jpg data/og.jpg data/questions
+//go:embed data/countries.json data/og.jpg data/questions/flag-sheet.webp
 var Data embed.FS
