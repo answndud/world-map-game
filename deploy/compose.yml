@@ -3,11 +3,11 @@ name: worldmap
 services:
   app:
     image: worldmap:${WORLDMAP_VERSION:?}
-    command: ["-addr", ":8080", "-db", "/data/worldmap.sqlite", "-origin", "${WORLDMAP_ORIGIN:?}", "-visitor", "CF-Connecting-IP"]
+    command: ["-addr", ":8080", "-db", "/data/worldmap.sqlite", "-origin", "${WORLDMAP_ORIGIN:?}", "-visitor", "X-Visitor"]
     user: "${WORLDMAP_USER:?}"
     restart: unless-stopped
     volumes: ["./data:/data"]
-    networks: [inside] # 밖으로 나가는 길이 없다. 터널만 닿을 수 있다
+    networks: { inside: { aliases: [game.internal] } } # 밖으로 나가는 길이 없다. 터널만 닿을 수 있다
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

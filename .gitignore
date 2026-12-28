@@ -50,3 +50,4 @@ playwright-report/
 .idea/
 .vscode/
 *.swp
+.wrangler/

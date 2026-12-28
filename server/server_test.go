@@ -649,6 +649,21 @@ func TestNewcomersAreLimited(t *testing.T) {
 	}
 }
 
+// Pages를 거치면 Host가 공개 주소와 다르다. Sec-Fetch-Site를 보내지 않는 옛 브라우저도 놀 수 있고, 다른 사이트는 여전히 막는다.
+func TestOriginBehindPages(t *testing.T) {
+	w := newWorld(t, false)
+	w.server.origin = "https://worldmapgame.pages.dev"
+	h := w.server.handler()
+	for origin, want := range map[string]int{"https://worldmapgame.pages.dev": 200, "https://evil.example": 403} {
+		r, out := httptest.NewRequest("POST", "http://game.internal:8080/api/plays", strings.NewReader(`{"kind":"daily"}`)), httptest.NewRecorder()
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", origin)
+		if h.ServeHTTP(out, r); out.Code != want {
+			t.Fatalf("%s: %d", origin, out.Code)
+		}
+	}
+}
+
 // 이름이 그대로인 지도 파일은 매번 확인받고, 바뀌지 않았으면 다시 받지 않는다.
 func TestMapIsCheckedEveryTime(t *testing.T) {
 	w := newWorld(t, false)

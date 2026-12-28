@@ -43,7 +43,13 @@ func (s *Server) handler() http.Handler {
 	})
 	mux.HandleFunc("GET /", s.static)
 	// 다른 사이트가 이 쿠키로 답을 보내지 못하게 한다
-	guarded := http.NewCrossOriginProtection().Handler(mux)
+	guard := http.NewCrossOriginProtection()
+	if s.origin != "" { // 앞에 Pages가 있으면 Host가 공개 주소와 다르다
+		if err := guard.AddTrustedOrigin(s.origin); err != nil {
+			slog.Error("공개 주소가 이상하다", "error", err)
+		}
+	}
+	guarded := guard.Handler(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")

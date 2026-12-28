@@ -13,7 +13,7 @@ put() { mkdir -p "$home/incoming"; cp "$1" "$home/incoming/worldmap"; chmod 755 
 wm() { "$home/worldmap.sh" "$@"; }
 same() { [ "$2" = "$3" ] || { echo "$1: '$2' 여야 하는데 '$3'" >&2; exit 1; }; echo "  ok $1"; }
 app() { docker inspect worldmap-app-1 --format '{{(index .NetworkSettings.Networks "worldmap_inside").IPAddress}}'; }
-join() { curl -s -o /tmp/body -D /tmp/head -w '%{http_code}' -H 'content-type: application/json' -H "CF-Connecting-IP: $1" ${2:+-H "cookie: $2"} -d '{"kind":"daily"}' "http://$(app):8080/api/plays"; }
+join() { curl -s -o /tmp/body -D /tmp/head -w '%{http_code}' -H 'content-type: application/json' -H "X-Visitor: $1" ${2:+-H "cookie: $2"} -d '{"kind":"daily"}' "http://$(app):8080/api/plays"; }
 id() { node -p 'JSON.parse(require("fs").readFileSync("/tmp/body")).id'; }
 players() { wm status | sed -n 's/^참가자 \([0-9]*\).*/\1/p'; }
 version() { docker inspect worldmap-app-1 --format '{{.Config.Image}}'; }
@@ -40,6 +40,8 @@ same "쓰던 버전으로 돌아왔다" worldmap:v2 "$(version)"
 join 203.0.113.1 "$cookie" >/dev/null; same "기록이 이어진다" "$play" "$(id)"
 
 echo "되돌리기"; wm rollback; same "버전" worldmap:v1 "$(version)"
+
+wm start; same "start 뒤 버전" worldmap:v1 "$(version)"
 
 echo "백업과 복구"; wm backup
 file="$(find "$home/data/backups" -name '*.sqlite' | sort | tail -1)"

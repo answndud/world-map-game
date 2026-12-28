@@ -58,6 +58,7 @@ case "${1:-}" in
     docker build -q -t "worldmap:$2" -f Dockerfile incoming >/dev/null
     switch "$2"
     docker image ls worldmap --format '{{.Tag}}' | awk -v now="$2" -v old="$(cat previous 2>/dev/null || true)" '$0 != now && $0 != old { print "worldmap:" $0 }' | xargs -r docker image rm >/dev/null ;;
+  start) up "${WORLDMAP_VERSION:?켤 버전이 없다}"; say "켜짐: $WORLDMAP_VERSION" ;;
   rollback) [ -s previous ] || die "이전 버전이 없다"; switch "$(cat previous)" ;;
   backup) backup ;;
   check) check "${2:-}" ;;
@@ -70,5 +71,5 @@ case "${1:-}" in
     cp "$2" data/worldmap.sqlite
     up "$WORLDMAP_VERSION"; say "복구함: $2" ;;
   status) docker compose --profile public ps; tool "$WORLDMAP_VERSION" "$PWD/data" -db /data/worldmap.sqlite -inspect ;;
-  *) die "release 버전 | rollback | backup | check 파일 | restore 파일 | status" ;;
+  *) die "release 버전 | start | rollback | backup | check 파일 | restore 파일 | status" ;;
 esac

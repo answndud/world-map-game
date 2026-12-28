@@ -1,0 +1,9 @@
+{
+  "name": "worldmapgame-gate",
+  "main": "index.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": false, // 공개 주소를 만들지 않는다
+  "preview_urls": false,
+  // service_id 는 비밀이 아니다. 터널을 만든 뒤 적는다
+  "vpc_services": [{ "binding": "VPS", "service_id": "여기에_VPC_SERVICE_ID" }]
+}
