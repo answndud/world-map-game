@@ -52,6 +52,11 @@ h1 { font-size: clamp(27px, 3.1vw, 44px); font-weight: 400; letter-spacing: -.02
 #actions.corner { inset: auto auto max(14px, calc(env(safe-area-inset-bottom) + 6px)) 0; padding: 0 0 0 14px; }
 #actions.corner button { border-color: transparent; background: none; color: var(--dim); font-size: 16px; padding: 0 10px; }
 
+/* 어느 화면에서나 같은 자리에 있다 */
+#sound { position: fixed; right: 12px; bottom: max(14px, calc(env(safe-area-inset-bottom) + 6px)); min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--dim); font: inherit; font-size: 16px; text-shadow: 0 0 18px #04060a, 0 0 6px #04060a; cursor: pointer; touch-action: manipulation; }
+#sound:hover { color: #fff; }
+#sound:focus-visible { outline: 2px solid #cfe0ff; outline-offset: 3px; }
+
 #name {
   position: fixed; left: 0; top: 0; pointer-events: none; opacity: 0; white-space: nowrap;
   font-size: clamp(24px, 2.4vw, 34px); letter-spacing: .02em; text-shadow: 0 0 20px #04060a, 0 0 8px #04060a, 0 1px 2px #04060a;
@@ -108,7 +113,7 @@ h1 { font-size: clamp(27px, 3.1vw, 44px); font-weight: 400; letter-spacing: -.02
 .hurry .bar i { background: var(--bad); }
 .hurry .time { color: var(--bad); }
 .quit, .pass { position: absolute; bottom: max(14px, calc(env(safe-area-inset-bottom) + 6px)); }
-.quit { left: 12px; } .pass { right: 12px; }
+.quit { left: 12px; } .pass { left: 50%; translate: -50% 0; }
 .pop { animation: appear .2s ease-out; }
 .shake { animation: shake .24s; }
 @keyframes shake { 25% { translate: -5px 0; } 60% { translate: 4px 0; } }

@@ -461,7 +461,10 @@ function buttons(list: Button[]) {
     return b;
   }));
 }
-const soundButton = (): Button => [soundOn() ? '소리 끄기' : '소리 켜기', () => { toggleSound(); const b = actions.lastElementChild!; b.textContent = soundOn() ? '소리 끄기' : '소리 켜기'; }];
+const speaker = document.querySelector<HTMLButtonElement>('#sound')!;
+const drawSpeaker = () => { speaker.textContent = soundOn() ? '소리 끄기' : '소리 켜기'; };
+speaker.addEventListener('click', () => { toggleSound(); drawSpeaker(); });
+drawSpeaker();
 
 const go = (to: Mode) => { location.hash = to; };
 addEventListener('hashchange', () => void open(where()));
@@ -540,7 +543,7 @@ function showMine(mine: Lit[], total: number) {
   drawProgress(null);
   ask.textContent = mine.length === total ? '194개국 전부 정복!' : `지금까지 ${total}개국 중 ${mine.length}개국`;
   note.textContent = mine.length > 1 ? '켜진 나라를 누르면 이름이 보여요.' : '오늘의 다섯 문제를 맞히면 여기에 모여요.';
-  buttons([['게임 고르기', () => go('home')], soundButton()]);
+  buttons([['게임 고르기', () => go('home')]]);
   showAround(mine.map((c) => c.id));
 }
 

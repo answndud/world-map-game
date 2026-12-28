@@ -1,12 +1,37 @@
-// 소리는 파일 없이 만든다. 단추를 누른 뒤에만 나므로 처음부터 켜 둔다.
+import { createMusic, type Music } from './music.ts';
+
+// 소리는 파일 없이 만든다. 화면을 처음 누른 뒤에만 나므로 처음부터 켜 둔다.
+const LOUD = 0.5; // 배경 음악의 크기. 효과음보다 작아야 한다
+let music: Music | null = null, playing = false;
 let on = localStorage.getItem('sound') !== 'off', ctx: AudioContext | null = null, out: AudioNode;
 export const soundOn = () => on;
 export function toggleSound() {
   on = !on;
   localStorage.setItem('sound', on ? 'on' : 'off');
-  if (on) play('pick');
+  if (on) { wake(); play('pick'); }
+  music?.volume(on ? LOUD : 0, on ? 2 : 0.4);
+  if (!on) setTimeout(rest, 700);
   return on;
 }
+
+/** 끄거나 화면이 가려지면 소리를 만드는 일도 멈춘다 */
+function rest() { if (ctx && (!on || document.hidden)) void ctx.suspend(); }
+/** 브라우저는 화면을 누르기 전에는 소리를 막는다. 처음 누를 때 음악을 시작한다 */
+function wake() {
+  if (!on || document.hidden || !navigator.userActivation?.hasBeenActive && !ctx) return;
+  const c = ready();
+  if (music) return;
+  music = createMusic(c, c.destination);
+  music.fill(c.currentTime + 1);
+  music.volume(LOUD, 5);
+  music.pulse(playing);
+  setInterval(() => { if (c.state === 'running') music!.fill(c.currentTime + 3); }, 1000);
+}
+for (const what of ['pointerup', 'keydown', 'click']) addEventListener(what, wake);
+document.addEventListener('visibilitychange', () => (document.hidden ? rest() : wake()));
+
+/** 60초 게임을 하는 동안에는 음악에 박을 더한다 */
+export function pulse(now: boolean) { playing = now; music?.pulse(now); }
 
 function ready(): AudioContext {
   if (!ctx) {
@@ -37,7 +62,8 @@ function note(hz: number, at: number, long: number, loud: number, bend = 1, type
 
 /** level: 불빛은 밝기, hit 는 연속으로 맞힌 수. 연속일수록 음이 높아진다 */
 export function play(what: 'pick' | 'light' | 'wrong' | 'dark' | 'hit' | 'miss' | 'tick' | 'go' | 'end' | 'record', level = 100) {
-  if (!on) return;
+  // 아직 아무것도 누르지 않았으면 쌓아 두지 않는다. 나중에 한꺼번에 울린다
+  if (!on || !ctx && !navigator.userActivation?.hasBeenActive) return;
   ready();
   if (what === 'hit') { const hz = 523.3 * 2 ** (Math.min(level, 15) / 12); note(hz, 0, 0.12, 0.3, 1, 'triangle'); note(hz * 1.5, 0.06, 0.2, 0.3, 1, 'triangle'); }
   if (what === 'miss') note(160, 0, 0.28, 0.22, 0.55, 'square');

@@ -1,5 +1,5 @@
 // 60초 게임. 한 화면을 켜 놓고 돌아가며 할 수 있게, 끝나면 이 기기의 순위를 보여 주고 바로 다시 시작한다.
-import { play as sound, soundOn, toggleSound } from './sound.ts';
+import { play as sound, pulse } from './sound.ts';
 import type { Tap } from './world.ts';
 import type { Vec3 } from './view.ts';
 
@@ -73,12 +73,6 @@ export function createArcade(stage: Stage) {
   let used = new Set<number>(), found: number[] = [], missed: Card[] = [], now: Card | null = null, pair: [Card, Card] | null = null;
   let hud: { time: HTMLElement; bar: HTMLElement; score: HTMLElement; combo: HTMLElement } | null = null;
 
-  function soundButton() {
-    const b = make('button', 'quiet', soundOn() ? '소리 끄기' : '소리 켜기');
-    b.addEventListener('click', () => { b.textContent = toggleSound() ? '소리 끄기' : '소리 켜기'; });
-    return b;
-  }
-
   function home() {
     close();
     document.title = '60초 지구';
@@ -91,7 +85,7 @@ export function createArcade(stage: Stage) {
     }
     const daily = make('button', 'quiet', '오늘의 다섯 문제');
     daily.addEventListener('click', () => stage.go('daily'));
-    foot.append(daily, soundButton());
+    foot.append(daily);
     root.className = 'home';
     root.replaceChildren(title, make('p', 'sub', '60초 안에 몇 개나 맞힐 수 있어?'), menu, foot);
     void load().catch(() => {}); // 첫 판이 바로 시작되게 미리 받는다
@@ -99,6 +93,7 @@ export function createArcade(stage: Stage) {
 
   function close() {
     run++;
+    pulse(false);
     playing = false; hud = null; now = pair = null;
     root.className = '';
     root.replaceChildren();
@@ -131,6 +126,7 @@ export function createArcade(stage: Stage) {
       if (mine !== run) return;
     }
     sound('go');
+    pulse(true);
     left = LONG; score = combo = top = hits = asked = 0; used = new Set(); found = []; missed = [];
     const bar = make('div', 'bar'), fill = make('i', ''), time = make('span', 'time', '60'), points_ = make('b', 'score', '0'), streak = make('b', 'combo');
     const quit = make('button', 'quiet quit', '그만'), pass = make('button', 'quiet pass', '패스 −3초');
@@ -274,6 +270,7 @@ export function createArcade(stage: Stage) {
 
   function finish() {
     playing = false; now = pair = null;
+    pulse(false);
     const old = best(game), list = [...old, score].sort((a, b) => b - a).slice(0, 5), record = score > 0 && score > (old[0] ?? 0);
     if (score) localStorage.setItem(`best:${game}`, JSON.stringify(list));
     sound(record ? 'record' : 'end');

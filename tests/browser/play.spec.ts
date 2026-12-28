@@ -285,6 +285,30 @@ test('첫 화면: 네 게임과 오늘의 다섯 문제를 고를 수 있고, �
   await expect(page.locator('#arcade .game')).toHaveCount(4);
 });
 
+test('소리: 어느 화면에서나 끄고 켤 수 있고, 새로 고쳐도 기억한다', async ({ page }) => {
+  await page.addInitScript(() => {
+    const made: AudioContext[] = [], Real = window.AudioContext;
+    window.AudioContext = class extends Real { constructor() { super(); made.push(this); } };
+    Object.assign(window, { made });
+  });
+  const state = () => page.evaluate(() => (window as unknown as { made: AudioContext[] }).made.map((c) => c.state).join());
+  await home(page);
+  expect(await state()).toBe(''); // 누르기 전에는 아무 소리도 만들지 않는다
+  await page.getByRole('button', { name: '인구 대결' }).click();
+  await expect.poll(state).toBe('running');
+  await ready(page);
+  await page.getByRole('button', { name: '소리 끄기' }).click();
+  await expect.poll(state).toBe('suspended');
+  await page.locator('.side').first().click(); // 꺼 둔 동안에는 효과음도 켜지 않는다
+  await page.waitForTimeout(300);
+  expect(await state()).toBe('suspended');
+  await page.reload();
+  await page.waitForSelector('canvas.ready');
+  await page.getByRole('button', { name: '소리 켜기' }).click();
+  await expect.poll(state).toBe('running');
+  await expect(page.getByRole('button', { name: '소리 끄기' })).toBeVisible();
+});
+
 test('60초 나라 찾기: 한 번 누르면 바로 판정하고, 끝나면 최고 기록이 남는다', async ({ page }) => {
   await home(page);
   await page.getByRole('button', { name: '나라 찾기' }).click();
